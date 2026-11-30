@@ -48,16 +48,19 @@ You can deploy in either of two ways:
 | `ENABLE_DEV_OTP` | Yes | `false` (never expose OTP in production JSON) |
 | `EMAIL_USER` | Yes* | Gmail sender address for real Email OTP delivery |
 | `EMAIL_APP_PASSWORD` | Yes* | 16-character Google App Password (no spaces) |
-| `AI_API_KEY` | Optional** | OpenAI-compatible API key for AI Sahayak, Voice Assistant & AI Crop Doctor |
-| `AI_BASE_URL` | Optional** | OpenAI-compatible base URL (do **not** use `127.0.0.1` on Render) |
-| `AI_MODEL` | Optional** | Text model identifier (e.g. `auto` or provider model ID) |
-| `AI_VISION_MODEL` | Optional** | Vision-capable model ID for AI Crop Doctor image inspection |
+| `AI_PROVIDER` | Optional | Default AI routing (`auto`, `gemini`, or `nvidia`) — `auto` tries Gemini and fails over to NVIDIA |
+| `GEMINI_API_KEY` | Yes* | Official Google Gemini API key from Google AI Studio (`@google/genai`) |
+| `GEMINI_MODEL` | Optional | Active free-tier Gemini model ID (defaults to `gemini-3.5-flash-lite`; auto-falls back to `gemini-3.6-flash` on high demand) |
+| `NVIDIA_API_KEY` | Yes* | NVIDIA NIM API key from [build.nvidia.com](https://build.nvidia.com) (`nvapi-...`) |
+| `NVIDIA_BASE_URL` | Optional | Defaults to `https://integrate.api.nvidia.com/v1` |
+| `NVIDIA_MODEL` | Optional | NVIDIA text/chat model (defaults to `nvidia/nemotron-3.5-super-vl-120b-a12b`) |
+| `NVIDIA_VISION_MODEL` | Optional | NVIDIA multimodal Crop Doctor vision model (defaults to `nvidia/nemotron-3.5-super-vl-120b-a12b`) |
 | `MANDI_API_KEY` | Optional*** | `data.gov.in` AGMARKNET API key for live Mandi prices |
 | `MANDI_API_BASE_URL` | Optional*** | Defaults to `https://api.data.gov.in/resource/9ef84268-d588-465a-a308-a864a43d0070` |
 | `REDIS_URL` | Optional | Leave empty on Render Free Tier (automatically uses in-memory OTP/cache fallback cleanly) |
 
 \* Without `EMAIL_USER` and `EMAIL_APP_PASSWORD`, `/api/auth/request-otp` returns `503`.  
-\** Without `AI_API_KEY` + public HTTPS `AI_BASE_URL`, AI chat/voice/Crop Doctor endpoints return `503` while the rest of the app runs normally.  
+\** Without `GEMINI_API_KEY`, AI chat/voice/Crop Doctor endpoints return `503` while the rest of the app runs normally. Generate your free key at [Google AI Studio](https://aistudio.google.com/apikey).  
 \*** Without `MANDI_API_KEY`, `/api/mandi/*` returns `503` without crashing server boot.
 
 ---
@@ -152,7 +155,7 @@ You can deploy in either of two ways:
 | `503 Email provider is not configured` or Gmail auth error | Missing Gmail App Password or regular password used | Generate 16-char Gmail App Password with 2FA enabled and set `EMAIL_USER` & `EMAIL_APP_PASSWORD` |
 | MongoDB connection timeout on Render | Atlas Network Access blocks Render outbound IP | Add `0.0.0.0/0` in MongoDB Atlas **Network Access** and verify encoded password in `MONGODB_URI` |
 | Backend restarts cleanly without `REDIS_URL` | Normal behavior on Render Free | Leave `REDIS_URL` blank; `otpRedisStore` & `redisCacheStore` automatically use in-memory fallback |
-| `503` on Mandi / AI features | Optional external key missing or `127.0.0.1` AI URL used | Add `MANDI_API_KEY` or a public HTTPS `AI_BASE_URL` + `AI_API_KEY` on Render Backend |
+| `503` / `429` on Mandi or Gemini AI features | Missing key, unsupported `GEMINI_MODEL`, or Gemini free-tier quota exceeded | Set valid `GEMINI_API_KEY` and `GEMINI_MODEL=gemini-3.8-flash` (or `gemini-3.5-flash-lite`) or `MANDI_API_KEY` on Render Backend |
 
 ---
 
@@ -181,4 +184,4 @@ Test against your live Render URLs (`https://<frontend>.onrender.com` and `https
 3. **New User Registration & Email OTP:** Enter a new email -> receive real 6-digit OTP in inbox -> verify OTP -> verify onboarding steps (`2` to `9`) complete and redirect to Dashboard.
 4. **Existing User Login & JWT Persistence:** Log in again with existing email OTP -> verify direct Dashboard load and refresh persistence (`localStorage` token + `/api/farmer/profile/:id`).
 5. **Protected Routes & Logout:** Hit `GET /api/fields/farmer/...` without token (`401`); click Logout -> confirms token cleared and redirect to `/login`.
-6. **Core CRUD & Crop Features:** Add/edit/delete a Field, add a Crop, verify Dashboard metrics, toggle a Crop Calendar task, upload a sample image in AI Crop Doctor, and test AI Sahayak text/voice assistant (when `AI_API_KEY` is configured).
+6. **Core CRUD & Crop Features:** Add/edit/delete a Field, add a Crop, verify Dashboard metrics, toggle a Crop Calendar task, upload a sample image in AI Crop Doctor, and test AI Sahayak text/voice assistant (when `GEMINI_API_KEY` is configured).

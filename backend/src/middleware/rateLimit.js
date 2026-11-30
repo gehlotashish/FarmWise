@@ -10,6 +10,19 @@ const createRateLimiter = (windowMs, max, message, { skipSuccessfulRequests = fa
   keyGenerator: (req) => ipKeyGenerator(req.ip || req.socket.remoteAddress || 'unknown'),
   skipSuccessfulRequests,
   skipFailedRequests: false,
+  handler: (req, res, _next, options) => {
+    const resetTime = req.rateLimit?.resetTime ? new Date(req.rateLimit.resetTime).getTime() : 0;
+    const retryAfterSeconds = resetTime > Date.now()
+      ? Math.max(1, Math.ceil((resetTime - Date.now()) / 1000))
+      : Math.ceil(windowMs / 1000);
+    res.set('Retry-After', String(retryAfterSeconds));
+    return res.status(options.statusCode || 429).json({
+      success: false,
+      message,
+      code: 'IP_RATE_LIMIT',
+      retryAfterSeconds,
+    });
+  },
 });
 
 // OTP request endpoint: 15 requests per 15 minutes (count all requests to prevent OTP bombing)

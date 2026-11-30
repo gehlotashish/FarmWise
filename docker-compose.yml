@@ -52,9 +52,8 @@ services:
       - TWILIO_ACCOUNT_SID=${TWILIO_ACCOUNT_SID:-}
       - TWILIO_PHONE_NUMBER=${TWILIO_PHONE_NUMBER:-}
       - SMS_SENDER_ID=${SMS_SENDER_ID:-FARMWS}
-      - AI_BASE_URL=${AI_BASE_URL:-http://host.docker.internal:31415/v1}
-      - AI_API_KEY=${AI_API_KEY:-}
-      - AI_MODEL=${AI_MODEL:-auto}
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
+      - GEMINI_MODEL=${GEMINI_MODEL:-gemini-3.8-flash}
       - MANDI_API_KEY=${MANDI_API_KEY:-}
       - MANDI_API_BASE_URL=${MANDI_API_BASE_URL:-https://api.data.gov.in/resource/9ef84268-d588-465a-a308-a864a43d0070}
     depends_on:

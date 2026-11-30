@@ -1,6 +1,7 @@
 import express from 'express';
 import protect from '../middleware/auth.js';
 import {
+  getAiProvidersController,
   chatWithAI,
   sahayakChatController,
   sahayakVoiceController,
@@ -21,6 +22,7 @@ const router = express.Router();
 
 router.use(protect);
 
+router.get('/providers', getAiProvidersController);
 router.post('/chat', aiChatLimiter, validateAiChat, handleValidationErrors, chatWithAI);
 router.post('/sahayak/chat', aiChatLimiter, validateAiChat, handleValidationErrors, sahayakChatController);
 router.post('/sahayak/voice', aiChatLimiter, validateSahayakVoice, handleValidationErrors, sahayakVoiceController);

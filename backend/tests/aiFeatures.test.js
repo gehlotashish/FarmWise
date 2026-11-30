@@ -3,10 +3,11 @@ process.env.OTP_SECRET = 'test-otp-secret';
 process.env.JWT_SECRET = 'test-jwt-secret';
 process.env.MONGODB_URI = process.env.MONGODB_TEST_URI || 'mongodb://127.0.0.1:27017/farmwise-test';
 process.env.MANDI_API_KEY = 'test-mandi-key';
+process.env.GEMINI_API_KEY = 'test-gemini-key';
+process.env.GEMINI_MODEL = 'gemini-3.6-flash';
 
 import { describe, it, before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import http from 'node:http';
 import supertest from 'supertest';
 import mongoose from 'mongoose';
 import jwt from 'jsonwebtoken';
@@ -20,71 +21,32 @@ import CropDiagnosis from '../src/models/CropDiagnosis.js';
 import CompletedTask from '../src/models/CompletedTask.js';
 import { validateDiagnosisImage, normalizeDiagnosisResult } from '../src/services/cropDoctorService.js';
 import { formatTextForSpeech } from '../src/services/voiceAssistantService.js';
-import { clearAiCache } from '../src/services/aiService.js';
+import {
+  clearAiCache,
+  setGeminiClientFactoryForTests,
+  setNvidiaFetchForTests,
+} from '../src/services/aiService.js';
 
 const TEST_DB = process.env.MONGODB_TEST_URI || 'mongodb://127.0.0.1:27017/farmwise-test';
 
 let app;
 let request;
-let mockAiServer;
-let lastAiPayload = null;
-let nextAiResponse = null;
-let nextAiStatus = 200;
-let prevAiBaseUrl;
-let prevAiKey;
-let prevVisionModel;
+let lastGeminiParams = null;
+let nextGeminiHandler = null;
 
 const TINY_PNG_BASE64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg=='.repeat(3);
 const VALID_DATA_URL = `data:image/png;base64,${TINY_PNG_BASE64}`;
 
-describe('AI Crop Doctor & Voice Assistant Integration Tests', () => {
+describe('AI Crop Doctor & Voice Assistant Integration Tests (Gemini)', () => {
   before(async () => {
-    prevAiBaseUrl = process.env.AI_BASE_URL;
-    prevAiKey = process.env.AI_API_KEY;
-    prevVisionModel = process.env.AI_VISION_MODEL;
-
     await mongoose.connect(TEST_DB);
-
-    mockAiServer = http.createServer((req, res) => {
-      let body = '';
-      req.on('data', (chunk) => { body += chunk; });
-      req.on('end', () => {
-        lastAiPayload = JSON.parse(body || '{}');
-        res.statusCode = nextAiStatus;
-        res.setHeader('Content-Type', 'application/json');
-        res.end(JSON.stringify(
-          nextAiResponse || {
-            model: 'mock-vision-v1',
-            choices: [{ message: { content: 'आज **गेहूँ** में सिंचाई जांचें।\n| कार्य | समय |\n|---|---|\n| सिंचाई | आज |' } }],
-          }
-        ));
-      });
-    });
-
-    await new Promise((resolve) => mockAiServer.listen(0, '127.0.0.1', resolve));
-    const { port } = mockAiServer.address();
-    process.env.AI_BASE_URL = `http://127.0.0.1:${port}/v1`;
-    process.env.AI_API_KEY = 'test-ai-secret';
-    process.env.AI_VISION_MODEL = 'mock-vision-v1';
-
     const mod = await import('../src/app.js');
     app = mod.default;
     request = supertest(app);
   });
 
   after(async () => {
-    if (prevAiBaseUrl === undefined) delete process.env.AI_BASE_URL;
-    else process.env.AI_BASE_URL = prevAiBaseUrl;
-
-    if (prevAiKey === undefined) delete process.env.AI_API_KEY;
-    else process.env.AI_API_KEY = prevAiKey;
-
-    if (prevVisionModel === undefined) delete process.env.AI_VISION_MODEL;
-    else process.env.AI_VISION_MODEL = prevVisionModel;
-
-    if (mockAiServer) {
-      await new Promise((resolve) => mockAiServer.close(resolve));
-    }
+    setGeminiClientFactoryForTests(null);
     await mongoose.connection.dropDatabase();
     await mongoose.disconnect();
   });
@@ -100,9 +62,20 @@ describe('AI Crop Doctor & Voice Assistant Integration Tests', () => {
       CropDiagnosis.deleteMany({}),
       CompletedTask.deleteMany({}),
     ]);
-    lastAiPayload = null;
-    nextAiResponse = null;
-    nextAiStatus = 200;
+
+    lastGeminiParams = null;
+    nextGeminiHandler = async () => ({
+      text: 'आज **गेहूँ** में सिंचाई जांचें।',
+    });
+
+    setGeminiClientFactoryForTests(() => ({
+      models: {
+        generateContent: async (params) => {
+          lastGeminiParams = params;
+          return nextGeminiHandler(params);
+        },
+      },
+    }));
   });
 
   const createAuthenticatedFarmer = async (email = 'farmer1@test.in', name = 'रामेश्वर') => {
@@ -165,7 +138,7 @@ describe('AI Crop Doctor & Voice Assistant Integration Tests', () => {
       assert.equal(res.status, 401);
     });
 
-    it('analyzes crop image, enforces safety rules, persists history, and isolates farmers', async () => {
+    it('analyzes crop image via Gemini multimodal inlineData, enforces safety rules, persists history, and isolates farmers', async () => {
       const { farmer: farmerA, token: tokenA } = await createAuthenticatedFarmer('a@farm.in', 'किसान अ');
       const { token: tokenB } = await createAuthenticatedFarmer('b@farm.in', 'किसान ब');
 
@@ -185,29 +158,24 @@ describe('AI Crop Doctor & Voice Assistant Integration Tests', () => {
         status: 'active',
       });
 
-      nextAiResponse = {
-        model: 'mock-vision-v1',
-        choices: [{
-          message: {
-            content: JSON.stringify({
-              selectedCrop: 'गेहूँ',
-              suspectedProblem: 'संदिग्ध पत्तियों का पीलापन / नाइट्रोजन कमी',
-              problemCategory: 'nutrient_deficiency',
-              confidenceScore: 98,
-              confidenceLevel: 'high',
-              severity: 'moderate',
-              visibleSymptoms: ['निचली पत्तियों का हल्का पीलापन'],
-              possibleCauses: ['नाइट्रोजन या जल भराव तनाव'],
-              recommendedActions: ['खेत में जल निकासी की जांच करें', 'कृषि अधिकारी को पत्तियां दिखाकर पुष्टि करें'],
-              preventionAdvice: ['संतुलित उर्वरक समय पर दें'],
-              whenToConsultExpert: 'यदि पीलापन ऊपर की नई पत्तियों तक फैले तो तुरंत KVK से मिलें।',
-              safetyNotice: 'केवल फोटो से अंतिम निदान संभव नहीं है।',
-              needsMoreInfo: false,
-              followUpQuestions: ['क्या खेत में पानी भरा रहा था?'],
-            }),
-          },
-        }],
-      };
+      nextGeminiHandler = async () => ({
+        text: JSON.stringify({
+          selectedCrop: 'गेहूँ',
+          suspectedProblem: 'संदिग्ध पत्तियों का पीलापन / नाइट्रोजन कमी',
+          problemCategory: 'nutrient_deficiency',
+          confidenceScore: 98,
+          confidenceLevel: 'high',
+          severity: 'moderate',
+          visibleSymptoms: ['निचली पत्तियों का हल्का पीलापन'],
+          possibleCauses: ['नाइट्रोजन या जल भराव तनाव'],
+          recommendedActions: ['खेत में जल निकासी की जांच करें', 'कृषि अधिकारी को पत्तियां दिखाकर पुष्टि करें'],
+          preventionAdvice: ['संतुलित उर्वरक समय पर दें'],
+          whenToConsultExpert: 'यदि पीलापन ऊपर की नई पत्तियों तक फैले तो तुरंत KVK से मिलें।',
+          safetyNotice: 'केवल फोटो से अंतिम निदान संभव नहीं है।',
+          needsMoreInfo: false,
+          followUpQuestions: ['क्या खेत में पानी भरा रहा था?'],
+        }),
+      });
 
       const analyzeRes = await request
         .post('/api/ai/crop-doctor/analyze')
@@ -227,8 +195,10 @@ describe('AI Crop Doctor & Voice Assistant Integration Tests', () => {
       assert.equal(analyzeRes.body.data.fieldName, 'पूर्व खेत');
       assert.ok(analyzeRes.body.data.analysis.confidenceScore <= 88);
       assert.equal(analyzeRes.body.data.analysis.problemCategory, 'nutrient_deficiency');
-      assert.ok(Array.isArray(lastAiPayload.messages[1].content));
-      assert.equal(lastAiPayload.messages[1].content[1].type, 'image_url');
+      assert.equal(lastGeminiParams.model, 'gemini-3.6-flash');
+      assert.equal(lastGeminiParams.config.responseMimeType, 'application/json');
+      assert.equal(lastGeminiParams.contents[0].parts[1].inlineData.mimeType, 'image/png');
+      assert.equal(lastGeminiParams.contents[0].parts[1].inlineData.data, TINY_PNG_BASE64);
 
       // Farmer B cannot pass Farmer A's cropId
       const forbiddenRefRes = await request
@@ -253,6 +223,25 @@ describe('AI Crop Doctor & Voice Assistant Integration Tests', () => {
         .set('Authorization', `Bearer ${tokenB}`);
       assert.equal(histB.status, 200);
       assert.equal(histB.body.data.length, 0);
+    });
+
+    it('returns clear HTTP errors instead of fake diagnosis when Gemini fails or rate limits', async () => {
+      const { token } = await createAuthenticatedFarmer('err@farm.in', 'रमेश');
+
+      nextGeminiHandler = async () => {
+        const err = new Error('RESOURCE_EXHAUSTED: quota exceeded');
+        err.status = 429;
+        throw err;
+      };
+
+      const res = await request
+        .post('/api/ai/crop-doctor/analyze')
+        .set('Authorization', `Bearer ${token}`)
+        .send({ cropName: 'गेहूँ', imageDataUrl: VALID_DATA_URL, provider: 'gemini' });
+
+      assert.equal(res.status, 429);
+      assert.equal(res.body.success, false);
+      assert.match(res.body.message, /कोटा|Quota/i);
     });
   });
 
@@ -293,14 +282,9 @@ describe('AI Crop Doctor & Voice Assistant Integration Tests', () => {
         },
       });
 
-      nextAiResponse = {
-        model: 'mock-text-v1',
-        choices: [{
-          message: {
-            content: '**गेहूँ** (2 एकड़) की पहली CRI सिंचाई कल देय है। अनुमानित लाभ ₹50,400 है।',
-          },
-        }],
-      };
+      nextGeminiHandler = async () => ({
+        text: '**गेहूँ** (2 एकड़) की पहली CRI सिंचाई कल देय है। अनुमानित लाभ ₹50,400 है।',
+      });
 
       const voiceRes = await request
         .post('/api/ai/sahayak/voice')
@@ -317,8 +301,8 @@ describe('AI Crop Doctor & Voice Assistant Integration Tests', () => {
       assert.equal(voiceRes.body.farmerSummary.activeCropsCount, 1);
       assert.equal(voiceRes.body.farmerSummary.nextIrrigationReminder.title, 'पहली CRI सिंचाई');
 
-      // System prompt sent to LLM must include verified farmer data
-      const sysPrompt = lastAiPayload.messages[0].content;
+      // System instruction sent to Gemini must include verified farmer data
+      const sysPrompt = lastGeminiParams.config.systemInstruction;
       assert.match(sysPrompt, /मोहनलाल/);
       assert.match(sysPrompt, /दक्षिण खेत/);
       assert.match(sysPrompt, /कल्ले निकलना/);
@@ -341,6 +325,78 @@ describe('AI Crop Doctor & Voice Assistant Integration Tests', () => {
         .set('Authorization', `Bearer ${token}`)
         .send({ transcript: '   ' });
       assert.equal(res.status, 400);
+    });
+
+    it('supports GET /api/ai/providers and switching explicitly to NVIDIA AI for chat and Crop Doctor', async () => {
+      const { token } = await createAuthenticatedFarmer('nvidia@farm.in', 'राजेश');
+      const prevNvidiaKey = process.env.NVIDIA_API_KEY;
+      process.env.NVIDIA_API_KEY = 'nvapi-route-test-secret';
+
+      try {
+        const providersRes = await request
+          .get('/api/ai/providers')
+          .set('Authorization', `Bearer ${token}`);
+        assert.equal(providersRes.status, 200);
+        assert.equal(providersRes.body.data.providers.find((p) => p.id === 'nvidia').available, true);
+        assert.ok(!JSON.stringify(providersRes.body).includes('nvapi-route-test-secret'));
+
+        setNvidiaFetchForTests(async (_url, opts) => {
+          const payload = JSON.parse(opts.body);
+          const userMsg = payload.messages[payload.messages.length - 1].content;
+          if (Array.isArray(userMsg)) {
+            return {
+              ok: true,
+              status: 200,
+              json: async () => ({
+                model: 'meta/llama-3.2-90b-vision-instruct',
+                choices: [{
+                  message: {
+                    content: JSON.stringify({
+                      selectedCrop: 'गेहूँ',
+                      suspectedProblem: 'संदिग्ध पत्ती धब्बा',
+                      problemCategory: 'disease',
+                      confidenceScore: 72,
+                      severity: 'moderate',
+                      visibleSymptoms: ['भूरे धब्बे'],
+                      possibleCauses: ['नमी अधिक'],
+                      recommendedActions: ['निरीक्षण करें'],
+                      preventionAdvice: ['जल निकासी रखें'],
+                    }),
+                  },
+                }],
+              }),
+            };
+          }
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({
+              model: 'meta/llama-3.3-70b-instruct',
+              choices: [{ message: { content: 'NVIDIA AI: आज खेत की नमी जांचें।' } }],
+            }),
+          };
+        });
+
+        const chatRes = await request
+          .post('/api/ai/sahayak/chat')
+          .set('Authorization', `Bearer ${token}`)
+          .send({ message: 'आज क्या करें?', provider: 'nvidia' });
+        assert.equal(chatRes.status, 200);
+        assert.equal(chatRes.body.providerUsed, 'nvidia');
+        assert.match(chatRes.body.response, /NVIDIA AI/);
+
+        const docRes = await request
+          .post('/api/ai/crop-doctor/analyze')
+          .set('Authorization', `Bearer ${token}`)
+          .send({ cropName: 'गेहूँ', imageDataUrl: VALID_DATA_URL, provider: 'nvidia' });
+        assert.equal(docRes.status, 201);
+        assert.equal(docRes.body.data.providerUsed, 'nvidia');
+        assert.equal(docRes.body.data.analysis.suspectedProblem, 'संदिग्ध पत्ती धब्बा');
+      } finally {
+        setNvidiaFetchForTests(null);
+        if (prevNvidiaKey === undefined) delete process.env.NVIDIA_API_KEY;
+        else process.env.NVIDIA_API_KEY = prevNvidiaKey;
+      }
     });
   });
 });

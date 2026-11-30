@@ -322,6 +322,7 @@ export const runSahayakConversation = async ({
   mode = 'text',
   language = 'hi-IN',
   weatherContext = null,
+  provider = null,
 }) => {
   if (typeof message !== 'string' || !message.trim()) {
     throw new Error('Message is required');
@@ -342,6 +343,7 @@ export const runSahayakConversation = async ({
     systemPrompt,
     userContent: cleanMessage,
     conversationContext,
+    provider,
     maxTokens: mode === 'voice' ? 450 : 1000,
     temperature: mode === 'voice' ? 0.5 : 0.65,
   });
@@ -350,6 +352,8 @@ export const runSahayakConversation = async ({
     reply: result.content,
     spokenText: formatTextForSpeech(result.content),
     modelUsed: result.modelUsed,
+    providerUsed: result.providerUsed,
+    fallbackUsed: Boolean(result.fallbackUsed),
     farmerSummary: summary,
   };
 };

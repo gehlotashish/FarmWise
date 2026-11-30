@@ -56,6 +56,7 @@ export const validateDiagnosisImage = (imageDataUrl) => {
 
   return {
     mimeType,
+    base64Body,
     dataUrl: `data:${mimeType};base64,${base64Body}`,
     decodedBytes,
   };
@@ -162,6 +163,7 @@ export const analyzeCropImage = async ({
   imageDataUrl,
   thumbnailDataUrl = '',
   symptomsNote = '',
+  provider = null,
 }) => {
   const cleanCropName = typeof cropName === 'string' ? cropName.trim() : '';
   if (!cleanCropName) {
@@ -170,7 +172,7 @@ export const analyzeCropImage = async ({
     throw err;
   }
 
-  const { dataUrl } = validateDiagnosisImage(imageDataUrl);
+  const { dataUrl, mimeType, base64Body } = validateDiagnosisImage(imageDataUrl);
 
   // Verify farmer ownership of optional cropId and fieldId references
   let verifiedCrop = null;
@@ -243,17 +245,18 @@ Required JSON Schema:
 
   const userContent = [
     { type: 'text', text: noteLines.join('\n') },
-    { type: 'image_url', image_url: { url: dataUrl } },
+    { inlineData: { mimeType, data: base64Body } },
   ];
 
-  const { visionModel } = getAiConfig();
+  const { model } = getAiConfig();
   const completion = await callLLMCompletion({
     systemPrompt,
     userContent,
-    modelOverride: visionModel,
+    provider,
     temperature: 0.3,
     maxTokens: 1200,
     timeoutMs: 45000,
+    responseMimeType: 'application/json',
   });
 
   const parsed = extractJsonFromText(completion.content);
@@ -274,10 +277,14 @@ Required JSON Schema:
     symptomsNote: typeof symptomsNote === 'string' ? symptomsNote.trim() : '',
     imageThumbnail: safeThumbnail,
     analysis,
-    modelUsed: completion.modelUsed || visionModel,
+    modelUsed: completion.modelUsed || model,
   });
 
-  return saved.toObject();
+  return {
+    ...saved.toObject(),
+    providerUsed: completion.providerUsed || 'gemini',
+    fallbackUsed: Boolean(completion.fallbackUsed),
+  };
 };
 
 export const getCropDiagnosisHistory = async (farmerId, { limit = 20, cropName = '' } = {}) => {

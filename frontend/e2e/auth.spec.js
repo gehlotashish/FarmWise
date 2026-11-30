@@ -34,4 +34,43 @@ test.describe('Authentication flow', () => {
     await page.click('button.verify-button');
     await expect(page).toHaveURL(/profile/);
   });
+
+  test('prevents duplicate OTP clicks and allows continuing to OTP when backend email request hits cooldown or delay', async ({ page }) => {
+    let otpRequestCount = 0;
+    await page.route('**/api/auth/request-otp', async (route) => {
+      otpRequestCount += 1;
+      await new Promise((r) => setTimeout(r, 120));
+      await route.fulfill({
+        status: 504,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          success: false,
+          code: 'EMAIL_TIMEOUT',
+          otpPending: true,
+          retryAfterSeconds: 25,
+          message: 'ईमेल भेजने में समय लग रहा है।',
+        }),
+      });
+    });
+
+    await page.goto('/login', { waitUntil: 'domcontentloaded' });
+    await page.fill('#email', 'mobile-retry@example.com');
+    const submitBtn = page.locator('button.login-button');
+    await submitBtn.dblclick();
+
+    await expect(page.locator('[role="alert"]')).toBeVisible();
+    expect(otpRequestCount).toBe(1);
+    await expect(submitBtn).toBeDisabled();
+
+    const proceedExistingBtn = page.getByRole('button', { name: /पहले से प्राप्त OTP दर्ज करें/ });
+    await expect(proceedExistingBtn).toBeVisible();
+    await proceedExistingBtn.click();
+    await expect(page).toHaveURL(/\/otp/);
+    await expect(page.getByText('mobile-retry@example.com')).toBeVisible();
+
+    // Reloading OTP page on mobile preserves email cleanly
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await expect(page).toHaveURL(/\/otp/);
+    await expect(page.getByText('mobile-retry@example.com')).toBeVisible();
+  });
 });

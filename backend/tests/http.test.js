@@ -4,8 +4,8 @@ process.env.ENABLE_DEV_OTP = 'true';
 process.env.OTP_SECRET = 'test-otp-secret';
 process.env.JWT_SECRET = 'test-jwt-secret';
 process.env.MONGODB_URI = process.env.MONGODB_TEST_URI || 'mongodb://127.0.0.1:27017/farmwise-test';
-process.env.FREE_LLM_API_BASE_URL = 'http://127.0.0.1:31415';
-process.env.FREE_LLM_API_KEY = 'test';
+process.env.GEMINI_API_KEY = 'test-gemini-key';
+process.env.GEMINI_MODEL = 'gemini-3.8-flash';
 process.env.MANDI_API_KEY = 'test';
 
 import test, { before, after, describe, beforeEach, afterEach } from 'node:test';

@@ -1,47 +1,48 @@
-import { callFreeLLMAPIChat, clearAiCache, getAiCacheStatus } from '../services/aiService.js';
+import {
+  callGeminiChat,
+  callLLMCompletion,
+  clearAiCache,
+  getAiCacheStatus,
+  getAvailableAiProviders,
+} from '../services/aiService.js';
 import { buildFarmerContext, runSahayakConversation } from '../services/voiceAssistantService.js';
 import { analyzeCropImage, getCropDiagnosisHistory } from '../services/cropDoctorService.js';
 
 /**
- * Map backend/LLM errors to farmer-friendly Hindi messages.
+ * Map backend/Gemini errors to farmer-friendly Hindi messages.
  * Returns { status, message } or null if the error is not recognized.
  */
 const mapError = (error) => {
   if (error?.statusCode) {
-    return { status: error.statusCode, message: error.message };
+    return {
+      status: error.statusCode,
+      message: error.message,
+      ...(error.code ? { code: error.code } : {}),
+    };
   }
 
   const msg = (error?.message || '').toLowerCase();
 
-  if (msg.includes('ai_api_key') || msg.includes('ai service not configured') || msg.includes('api_key is required') || msg.includes('freellmapi') || msg.includes('bearer token') || msg.includes('authorization') || msg.includes('invalid api key')) {
-    return { status: 503, message: 'एआई सेवा कॉन्फ़िगरेशन में त्रुटि है। कृपया प्रशासन से संपर्क करें।' };
+  if (msg.includes('gemini_api_key') || msg.includes('not configured') || msg.includes('api_key_invalid') || msg.includes('api key not valid') || msg.includes('unauthorized') || msg.includes('forbidden')) {
+    return { status: 503, message: 'Gemini AI सेवा कॉन्फ़िगरेशन में त्रुटि है। कृपया प्रशासन से संपर्क करें।' };
   }
-  if (msg.includes('ai api unavailable') || msg.includes('econnreset') || msg.includes('econnrefused') || msg.includes('enotfound') || msg.includes('getaddrinfo')) {
-    return { status: 502, message: 'एआई सेवा अभी उपलब्ध नहीं है। कृपया कुछ देर बाद पुनः प्रयास करें।' };
+  if (msg.includes('unavailable') || msg.includes('econnreset') || msg.includes('econnrefused') || msg.includes('enotfound') || msg.includes('getaddrinfo')) {
+    return { status: 502, message: 'Gemini AI सेवा अभी उपलब्ध नहीं है। कृपया कुछ देर बाद पुनः प्रयास करें।' };
   }
   if (msg.includes('timeout') || msg.includes('esocket') || msg.includes('timed out')) {
-    return { status: 504, message: 'एआई से जवाब समय पर नहीं मिला। कृपया पुनः प्रयास करें।' };
+    return { status: 504, message: 'Gemini AI से जवाब समय पर नहीं मिला। कृपया पुनः प्रयास करें।' };
   }
-  if (msg.includes('429') || msg.includes('rate limit') || msg.includes('too many requests')) {
-    return { status: 429, message: 'बहुत अधिक अनुरोध हो गए हैं। कृपया कुछ देर बाद पुनः प्रयास करें।' };
+  if (msg.includes('429') || msg.includes('quota') || msg.includes('resource_exhausted') || msg.includes('rate limit') || msg.includes('too many requests')) {
+    return { status: 429, message: 'बहुत अधिक अनुरोध या कोटा सीमा पूरी हो गई है। कृपया कुछ देर बाद पुनः प्रयास करें।' };
   }
-  if (msg.includes('401') || msg.includes('403') || msg.includes('unauthorized') || msg.includes('forbidden') || msg.includes('incorrect api key') || msg.includes('authorization failed') || msg.includes('bearer')) {
-    return { status: 503, message: 'एआई सेवा कॉन्फ़िगरेशन में त्रुटि है। कृपया प्रशासन से संपर्क करें।' };
+  if (msg.includes('404') || msg.includes('not found') || msg.includes('model') || msg.includes('unsupported')) {
+    return { status: 503, message: 'चयनित Gemini मॉडल उपलब्ध नहीं है। कृपया प्रशासन से संपर्क करें।' };
   }
-  if (msg.includes('vision') || (msg.includes('llm api error (400)') && msg.includes('image'))) {
-    return { status: 422, message: 'वर्तमान एआई मॉडल इस तस्वीर का विश्लेषण नहीं कर सका। कृपया स्पष्ट तस्वीर या लक्षण लिखकर पुनः प्रयास करें।' };
-  }
-  if (msg.includes('404') || msg.includes('not found') || msg.includes('model') || msg.includes('invalid model')) {
-    return { status: 503, message: 'एआई मॉडल उपलब्ध नहीं है। कृपया प्रशासन से संपर्क करें।' };
-  }
-  if (msg.includes('no content') || msg.includes('empty') || msg.includes('choices[0]')) {
-    return { status: 502, message: 'एआई से खाली जवाब मिला। कृपया पुनः प्रयास करें।' };
+  if (msg.includes('empty')) {
+    return { status: 502, message: 'Gemini AI से खाली जवाब मिला। कृपया पुनः प्रयास करें।' };
   }
   if (msg.includes('failed to parse') || msg.includes('parse')) {
-    return { status: 502, message: 'एआई से अमान्य जवाब मिला। कृपया पुनः प्रयास करें।' };
-  }
-  if (msg.includes('connection') || msg.includes('dns') || msg.includes('resolve') || msg.includes('network')) {
-    return { status: 502, message: 'एआई सेवा अभी उपलब्ध नहीं है। कृपया कुछ देर बाद पुनः प्रयास करें।' };
+    return { status: 502, message: 'AI से अमान्य जवाब मिला। कृपया पुनः प्रयास करें।' };
   }
   return null;
 };
@@ -53,14 +54,25 @@ const handleAiControllerError = (res, error, label = 'AI error') => {
   }
   const mapped = mapError(error);
   if (mapped) {
-    return res.status(mapped.status).json({ success: false, message: mapped.message });
+    return res.status(mapped.status).json({
+      success: false,
+      message: mapped.message,
+      ...(mapped.code ? { code: mapped.code } : {}),
+    });
   }
   console.error(`${label}:`, error?.message);
-  return res.status(503).json({ success: false, message: 'एआई सेवा में अस्थायी त्रुटि है। कृपया प्रशासन से संपर्क करें।' });
+  return res.status(503).json({ success: false, message: 'Gemini AI सेवा में अस्थायी त्रुटि है। कृपया कुछ देर बाद पुनः प्रयास करें।' });
+};
+
+export const getAiProvidersController = (req, res) => {
+  return res.json({
+    success: true,
+    data: getAvailableAiProviders(),
+  });
 };
 
 export const chatWithAI = async (req, res) => {
-  const { message, history = [], weatherContext = null } = req.body;
+  const { message, history = [], weatherContext = null, provider = null } = req.body;
   const farmerId = req.user?.id;
 
   if (!message || !message.trim()) {
@@ -79,21 +91,36 @@ export const chatWithAI = async (req, res) => {
           .map((item) => ({ role: item.role, content: item.content.trim() }))
       : [];
 
-    const response = await callFreeLLMAPIChat(message.trim(), sanitizedHistory, contextText);
-
-    if (res.headersSent) return;
-    if (!response) {
-      return res.status(502).json({ success: false, message: 'एआई से खाली जवाब मिला। कृपया पुनः करें।' });
+    if (!provider) {
+      const response = await callGeminiChat(message.trim(), sanitizedHistory, contextText);
+      if (res.headersSent) return;
+      if (!response) {
+        return res.status(502).json({ success: false, message: 'एआई से खाली जवाब मिला। कृपया पुनः करें।' });
+      }
+      return res.json({ success: true, response });
     }
 
-    return res.json({ success: true, response });
+    const result = await callLLMCompletion({
+      systemPrompt: `You are FarmWise AI, an expert agricultural advisor for Indian farmers.\nFarmer context:\n${contextText || 'No farmer context available'}`,
+      userContent: message.trim(),
+      conversationContext: sanitizedHistory,
+      provider,
+    });
+    if (res.headersSent) return;
+    return res.json({
+      success: true,
+      response: result.content,
+      providerUsed: result.providerUsed,
+      modelUsed: result.modelUsed,
+      fallbackUsed: Boolean(result.fallbackUsed),
+    });
   } catch (error) {
     return handleAiControllerError(res, error, 'AI Chat error');
   }
 };
 
 export const sahayakChatController = async (req, res) => {
-  const { message, history = [], language = 'hi-IN', weatherContext = null } = req.body;
+  const { message, history = [], language = 'hi-IN', weatherContext = null, provider = null } = req.body;
   const farmerId = req.user?.id;
 
   if (!farmerId) {
@@ -108,6 +135,7 @@ export const sahayakChatController = async (req, res) => {
       mode: 'text',
       language,
       weatherContext,
+      provider,
     });
     return res.json({
       success: true,
@@ -115,6 +143,8 @@ export const sahayakChatController = async (req, res) => {
       spokenText: result.spokenText,
       farmerSummary: result.farmerSummary,
       modelUsed: result.modelUsed,
+      providerUsed: result.providerUsed,
+      fallbackUsed: result.fallbackUsed,
     });
   } catch (error) {
     return handleAiControllerError(res, error, 'Sahayak Chat error');
@@ -122,7 +152,7 @@ export const sahayakChatController = async (req, res) => {
 };
 
 export const sahayakVoiceController = async (req, res) => {
-  const { transcript, message, history = [], language = 'hi-IN', weatherContext = null } = req.body;
+  const { transcript, message, history = [], language = 'hi-IN', weatherContext = null, provider = null } = req.body;
   const farmerId = req.user?.id;
   const queryText = (typeof transcript === 'string' && transcript.trim())
     ? transcript.trim()
@@ -143,6 +173,7 @@ export const sahayakVoiceController = async (req, res) => {
       mode: 'voice',
       language,
       weatherContext,
+      provider,
     });
     return res.json({
       success: true,
@@ -151,6 +182,8 @@ export const sahayakVoiceController = async (req, res) => {
       spokenText: result.spokenText,
       farmerSummary: result.farmerSummary,
       modelUsed: result.modelUsed,
+      providerUsed: result.providerUsed,
+      fallbackUsed: result.fallbackUsed,
     });
   } catch (error) {
     return handleAiControllerError(res, error, 'Sahayak Voice error');
@@ -171,6 +204,7 @@ export const analyzeCropDoctorController = async (req, res) => {
       imageDataUrl,
       thumbnailDataUrl = '',
       symptomsNote = '',
+      provider = null,
     } = req.body;
 
     const record = await analyzeCropImage({
@@ -181,6 +215,7 @@ export const analyzeCropDoctorController = async (req, res) => {
       imageDataUrl,
       thumbnailDataUrl,
       symptomsNote,
+      provider,
     });
 
     return res.status(201).json({

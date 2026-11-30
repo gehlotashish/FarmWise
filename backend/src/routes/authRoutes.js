@@ -9,40 +9,110 @@ import '../models/Crop.js';
 import { otpRequestLimiter, otpVerifyLimiter } from '../middleware/rateLimit.js';
 import { validateEmail, validateOtp, handleValidationErrors } from '../middleware/validate.js';
 
-export const createAuthRouter = ({ farmerModel = Farmer } = {}) => {
+export const createAuthRouter = ({ farmerModel = Farmer, emailSender = sendOtpEmail } = {}) => {
   const authRouter = express.Router();
+  // Coalesce concurrent in-flight OTP requests for the same email to prevent duplicate sends/rate-limit spikes
+  const inflightOtpRequests = new Map();
 
   authRouter.post('/request-otp', otpRequestLimiter, validateEmail, handleValidationErrors, async (req, res) => {
-    try {
-      const { email, otp } = await generateOTPForEmail(req.body.email);
+    const rawEmail = String(req.body.email || '').trim().toLowerCase();
+
+    const executeRequest = async () => {
+      const { email, otp } = await generateOTPForEmail(rawEmail);
       const devOtpEnabled = process.env.NODE_ENV === 'development'
         && process.env.ENABLE_DEV_OTP === 'true';
-      const providerConfigured = isEmailConfigured();
+      const providerConfigured = emailSender !== sendOtpEmail || isEmailConfigured();
 
       if (!devOtpEnabled && !providerConfigured) {
-        return res.status(503).json({
-          success: false,
-          message: 'Email provider is not configured; OTP delivery is unavailable',
-        });
+        return {
+          status: 503,
+          body: {
+            success: false,
+            code: 'EMAIL_NOT_CONFIGURED',
+            message: 'Email provider is not configured; OTP delivery is unavailable',
+          },
+        };
       }
       if (devOtpEnabled) {
-        return res.json({ success: true, message: 'Development OTP generated', devOtp: otp });
+        return {
+          status: 200,
+          body: {
+            success: true,
+            message: 'Development OTP generated',
+            devOtp: otp,
+            cooldownSeconds: 30,
+            expiresInSeconds: 300,
+          },
+        };
       }
 
       // Production: send OTP via Email
-      const emailResult = await sendOtpEmail(email, otp);
+      const emailResult = await emailSender(email, otp);
       if (!emailResult.success) {
-        console.error('[Auth] Email send failed:', emailResult.error);
-        return res.status(502).json({
-          success: false,
-          message: 'Failed to send OTP via Email. Please try again later.',
-        });
+        console.error('[Auth] Email send failed:', emailResult.code || 'ERROR', emailResult.error);
+        if (emailResult.isTimeout) {
+          return {
+            status: 504,
+            body: {
+              success: false,
+              code: 'EMAIL_TIMEOUT',
+              otpPending: true,
+              retryAfterSeconds: 30,
+              message: 'ईमेल भेजने में समय लग रहा है। यदि कुछ देर में OTP प्राप्त हो जाए तो सीधे सत्यापन पेज पर दर्ज करें, या 30 सेकंड बाद पुनः प्रयास करें।',
+            },
+          };
+        }
+        return {
+          status: emailResult.isAuthError ? 503 : 502,
+          body: {
+            success: false,
+            code: emailResult.code || 'EMAIL_SEND_FAILED',
+            message: 'Failed to send OTP via Email. Please try again later.',
+          },
+        };
       }
 
-      return res.json({ success: true, message: 'OTP sent' });
+      return {
+        status: 200,
+        body: {
+          success: true,
+          message: 'OTP sent',
+          cooldownSeconds: 30,
+          expiresInSeconds: 300,
+        },
+      };
+    };
+
+    try {
+      let pending = inflightOtpRequests.get(rawEmail);
+      if (!pending) {
+        pending = executeRequest().finally(() => {
+          inflightOtpRequests.delete(rawEmail);
+        });
+        inflightOtpRequests.set(rawEmail, pending);
+      }
+
+      const result = await pending;
+      if (result.body?.retryAfterSeconds) {
+        res.set('Retry-After', String(result.body.retryAfterSeconds));
+      }
+      return res.status(result.status).json(result.body);
     } catch (error) {
-      const status = error.message.includes('cooldown') || error.message.includes('Too many') ? 429 : 400;
-      return res.status(status).json({ success: false, message: error.message });
+      const isRateOrCooldown = error.code === 'OTP_COOLDOWN'
+        || error.code === 'OTP_RATE_LIMIT'
+        || error.message.includes('cooldown')
+        || error.message.includes('Too many');
+      const status = isRateOrCooldown ? 429 : 400;
+      if (error.retryAfterSeconds) {
+        res.set('Retry-After', String(error.retryAfterSeconds));
+      }
+      return res.status(status).json({
+        success: false,
+        message: error.message,
+        ...(error.code ? { code: error.code } : {}),
+        ...(error.retryAfterSeconds ? { retryAfterSeconds: error.retryAfterSeconds } : {}),
+        ...(error.otpPending ? { otpPending: true } : {}),
+      });
     }
   });
 

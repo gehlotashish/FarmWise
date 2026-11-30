@@ -63,9 +63,8 @@ services:
       - SMS_SENDER_ID=${SMS_SENDER_ID:-FARMWS}
       - MSG91_TEMPLATE_ID=${MSG91_TEMPLATE_ID}
       - MSG91_FLOW_ID=${MSG91_FLOW_ID}
-      - AI_BASE_URL=${AI_BASE_URL}
-      - AI_API_KEY=${AI_API_KEY}
-      - AI_MODEL=${AI_MODEL:-auto}
+      - GEMINI_API_KEY=${GEMINI_API_KEY}
+      - GEMINI_MODEL=${GEMINI_MODEL:-gemini-3.8-flash}
       - MANDI_API_KEY=${MANDI_API_KEY}
       - MANDI_API_BASE_URL=${MANDI_API_BASE_URL}
     depends_on:

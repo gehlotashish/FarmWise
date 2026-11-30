@@ -30,6 +30,12 @@ import {
 import { getAllCropConfigs } from "../services/cropConfigService";
 import { prepareCropDoctorImage } from "../utils/imageUpload";
 import { isTtsSupported, speakText, stopSpeaking } from "../utils/speech";
+import AiProviderSelector from "../components/AiProviderSelector";
+import {
+  formatAiProviderLabel,
+  getSavedAiProvider,
+  saveAiProvider,
+} from "../utils/aiProvider";
 import "./CropDoctor.css";
 
 const CATEGORY_META = {
@@ -85,6 +91,7 @@ export default function CropDoctor() {
   const [cameraError, setCameraError] = useState("");
 
   const [analyzing, setAnalyzing] = useState(false);
+  const [aiProvider, setAiProvider] = useState(() => getSavedAiProvider());
   const [submitError, setSubmitError] = useState("");
   const [activeDiagnosis, setActiveDiagnosis] = useState(null);
 
@@ -278,6 +285,7 @@ export default function CropDoctor() {
         imageDataUrl: previewDataUrl,
         thumbnailDataUrl,
         symptomsNote,
+        provider: aiProvider,
       });
 
       const savedRecord = res?.data;
@@ -484,7 +492,28 @@ export default function CropDoctor() {
               />
             </div>
 
-            {submitError && <div className="cd-inline-error" role="alert">{submitError}</div>}
+            <div className="cd-field-group">
+              <AiProviderSelector value={aiProvider} onChange={setAiProvider} />
+            </div>
+
+            {submitError && (
+              <div className="cd-inline-error" role="alert" style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+                <span>{submitError}</span>
+                <button
+                  type="button"
+                  className="cd-secondary-btn"
+                  style={{ alignSelf: "flex-start", fontSize: "12.5px", padding: "6px 10px" }}
+                  onClick={() => {
+                    const next = aiProvider === "nvidia" ? "gemini" : "nvidia";
+                    saveAiProvider(next);
+                    setAiProvider(next);
+                    setSubmitError("");
+                  }}
+                >
+                  {aiProvider === "nvidia" ? "Gemini AI पर बदलें" : "NVIDIA AI पर बदलें"}
+                </button>
+              </div>
+            )}
 
             <button
               type="submit"
@@ -556,6 +585,11 @@ export default function CropDoctor() {
                   <span className={`cd-pill cd-sev-${sevMeta.tone}`}>
                     {sevMeta.text}
                   </span>
+                  {activeDiagnosis?.providerUsed && (
+                    <span className="cd-pill cd-pill-neutral">
+                      {formatAiProviderLabel(activeDiagnosis.providerUsed, activeDiagnosis.fallbackUsed)}
+                    </span>
+                  )}
                 </div>
 
                 <h3>{analysis.suspectedProblem}</h3>

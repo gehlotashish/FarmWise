@@ -57,10 +57,20 @@ export const generateOTPForEmail = async (value) => {
     );
 
     if (requestTimes.length >= MAX_REQUESTS_PER_WINDOW) {
-      throw new Error('Too many OTP requests; try again later');
+      const oldestRequest = Math.min(...requestTimes);
+      const retryAfterSeconds = Math.max(1, Math.ceil((oldestRequest + RATE_LIMIT_WINDOW_MS - now) / 1000));
+      const err = new Error('Too many OTP requests; try again later');
+      err.code = 'OTP_RATE_LIMIT';
+      err.retryAfterSeconds = retryAfterSeconds;
+      throw err;
     }
     if (previous?.lastRequested && now - previous.lastRequested < RESEND_COOLDOWN_MS) {
-      throw new Error('OTP resend cooldown is active');
+      const retryAfterSeconds = Math.max(1, Math.ceil((RESEND_COOLDOWN_MS - (now - previous.lastRequested)) / 1000));
+      const err = new Error('OTP resend cooldown is active');
+      err.code = 'OTP_COOLDOWN';
+      err.retryAfterSeconds = retryAfterSeconds;
+      err.otpPending = Boolean(previous?.hash && previous?.expiresAt > now);
+      throw err;
     }
 
     const otp = crypto.randomInt(100000, 1000000).toString();

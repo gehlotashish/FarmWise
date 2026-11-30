@@ -1,30 +1,81 @@
 import nodemailer from 'nodemailer';
 
+const SMTP_CONNECTION_TIMEOUT_MS = Number(process.env.SMTP_CONNECTION_TIMEOUT_MS) || 10000;
+const SMTP_GREETING_TIMEOUT_MS = Number(process.env.SMTP_GREETING_TIMEOUT_MS) || 10000;
+const SMTP_SOCKET_TIMEOUT_MS = Number(process.env.SMTP_SOCKET_TIMEOUT_MS) || 15000;
+
 let transporter = null;
+let transporterConfigKey = '';
+
+const buildConfigKey = () => [
+  process.env.EMAIL_HOST || 'smtp.gmail.com',
+  process.env.EMAIL_PORT || '465',
+  process.env.EMAIL_USER || '',
+  process.env.EMAIL_APP_PASSWORD ? 'set' : 'unset',
+].join(':');
 
 const getTransporter = () => {
-  if (transporter) return transporter;
-  const user = process.env.EMAIL_USER;
-  const pass = process.env.EMAIL_APP_PASSWORD;
+  const user = (process.env.EMAIL_USER || '').trim();
+  const pass = (process.env.EMAIL_APP_PASSWORD || '').trim();
   if (!user || !pass) return null;
+
+  const key = buildConfigKey();
+  if (transporter && transporterConfigKey === key) {
+    return transporter;
+  }
+
+  const host = (process.env.EMAIL_HOST || 'smtp.gmail.com').trim();
+  const port = Number(process.env.EMAIL_PORT) || 465;
+  const secure = process.env.EMAIL_SECURE !== undefined
+    ? process.env.EMAIL_SECURE === 'true'
+    : port === 465;
+
   transporter = nodemailer.createTransport({
-    service: 'gmail',
+    host,
+    port,
+    secure,
+    pool: true,
+    maxConnections: 3,
+    maxMessages: 50,
+    // Prefer IPv4 on cloud hosts (e.g., Render) to avoid long IPv6 SMTP handshake stalls
+    family: 4,
+    connectionTimeout: SMTP_CONNECTION_TIMEOUT_MS,
+    greetingTimeout: SMTP_GREETING_TIMEOUT_MS,
+    socketTimeout: SMTP_SOCKET_TIMEOUT_MS,
     auth: { user, pass },
   });
+  transporterConfigKey = key;
   return transporter;
 };
 
 export const isEmailConfigured = () => {
-  return Boolean(process.env.EMAIL_USER && process.env.EMAIL_APP_PASSWORD);
+  return Boolean(process.env.EMAIL_USER?.trim() && process.env.EMAIL_APP_PASSWORD?.trim());
 };
 
-export const sendOtpEmail = async (email, otp) => {
-  const t = getTransporter();
-  if (!t) {
-    return { success: false, error: 'Email provider not configured' };
+export const resetEmailTransporterForTests = () => {
+  if (transporter?.close) {
+    try {
+      transporter.close();
+    } catch {
+      // ignore close errors
+    }
   }
+  transporter = null;
+  transporterConfigKey = '';
+};
+
+export const sendOtpEmail = async (email, otp, { customTransporter = null } = {}) => {
+  const activeTransporter = customTransporter || getTransporter();
+  if (!activeTransporter) {
+    return {
+      success: false,
+      code: 'EMAIL_NOT_CONFIGURED',
+      error: 'Email provider not configured',
+    };
+  }
+
   try {
-    await t.sendMail({
+    await activeTransporter.sendMail({
       from: `"FarmWise" <${process.env.EMAIL_USER}>`,
       to: email,
       subject: 'FarmWise - OTP Verification',
@@ -40,6 +91,17 @@ export const sendOtpEmail = async (email, otp) => {
     });
     return { success: true };
   } catch (error) {
-    return { success: false, error: error.message };
+    const code = error?.code || '';
+    const msg = error?.message || 'SMTP delivery failed';
+    const isTimeout = code === 'ETIMEDOUT' || code === 'ESOCKET' || /timeout|timed out/i.test(msg);
+    const isAuthError = code === 'EAUTH' || error?.responseCode === 535 || /invalid login|authentication/i.test(msg);
+
+    return {
+      success: false,
+      code: isTimeout ? 'EMAIL_TIMEOUT' : isAuthError ? 'EMAIL_AUTH_ERROR' : 'EMAIL_SEND_FAILED',
+      isTimeout,
+      isAuthError,
+      error: msg,
+    };
   }
 };

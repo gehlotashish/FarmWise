@@ -139,6 +139,7 @@ export const validateAiChat = [
   body('message').notEmpty().withMessage('Message is required').trim().isLength({ min: 1, max: 2000 }).withMessage('Message must be between 1 and 2000 characters'),
   body('history').optional().isArray({ max: 20 }).withMessage('History must be an array'),
   body('language').optional().isString().trim().isLength({ min: 2, max: 20 }).withMessage('Invalid language'),
+  body('provider').optional({ values: 'falsy' }).isIn(['auto', 'gemini', 'nvidia']).withMessage('Invalid AI provider'),
 ];
 
 /**
@@ -157,6 +158,7 @@ export const validateSahayakVoice = [
   }),
   body('history').optional().isArray({ max: 20 }).withMessage('History must be an array'),
   body('language').optional().isString().trim().isLength({ min: 2, max: 20 }).withMessage('Invalid language'),
+  body('provider').optional({ values: 'falsy' }).isIn(['auto', 'gemini', 'nvidia']).withMessage('Invalid AI provider'),
 ];
 
 /**
@@ -168,6 +170,7 @@ export const validateCropDoctorAnalyze = [
   body('cropId').optional({ values: 'falsy' }).isMongoId().withMessage('Invalid crop ID'),
   body('fieldId').optional({ values: 'falsy' }).isMongoId().withMessage('Invalid field ID'),
   body('symptomsNote').optional({ values: 'falsy' }).isString().trim().isLength({ max: 1000 }).withMessage('Symptoms note must be at most 1000 characters'),
+  body('provider').optional({ values: 'falsy' }).isIn(['auto', 'gemini', 'nvidia']).withMessage('Invalid AI provider'),
 ];
 
 export default {

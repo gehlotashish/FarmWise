@@ -21,6 +21,12 @@ import {
   speakText,
   stopSpeaking,
 } from "../utils/speech";
+import AiProviderSelector from "./AiProviderSelector";
+import {
+  formatAiProviderLabel,
+  getSavedAiProvider,
+  saveAiProvider,
+} from "../utils/aiProvider";
 import "./GlobalVoiceAssistant.css";
 
 const VOICE_COMMAND_SUGGESTIONS = [
@@ -39,6 +45,8 @@ export default function GlobalVoiceAssistant() {
 
   const [isOpen, setIsOpen] = useState(false);
   const [language, setLanguage] = useState("hi-IN");
+  const [aiProvider, setAiProvider] = useState(() => getSavedAiProvider());
+  const [providerBadge, setProviderBadge] = useState("");
   const [listening, setListening] = useState(false);
   const [loading, setLoading] = useState(false);
   const [speaking, setSpeaking] = useState(false);
@@ -114,6 +122,7 @@ export default function GlobalVoiceAssistant() {
         transcript: clean,
         history,
         language,
+        provider: aiProvider,
       });
 
       if (!mountedRef.current) return;
@@ -123,6 +132,7 @@ export default function GlobalVoiceAssistant() {
 
       setReply(aiReply);
       setSpokenReply(aiSpoken);
+      setProviderBadge(formatAiProviderLabel(data?.providerUsed, data?.fallbackUsed));
       setHistory((prev) => [
         ...prev.slice(-6),
         { role: "user", content: clean },
@@ -239,6 +249,10 @@ export default function GlobalVoiceAssistant() {
           </header>
 
           <div className="fw-voice-popup-body">
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+              <AiProviderSelector value={aiProvider} onChange={setAiProvider} />
+            </div>
+
             {/* Mic & listening visual control */}
             <div className="fw-voice-mic-panel">
               <button
@@ -278,8 +292,21 @@ export default function GlobalVoiceAssistant() {
 
             {/* Error alert */}
             {error && (
-              <div className="fw-voice-error" role="alert">
-                {error}
+              <div className="fw-voice-error" role="alert" style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
+                <span>{error}</span>
+                <button
+                  type="button"
+                  className="fw-voice-audio-btn"
+                  style={{ alignSelf: "flex-start" }}
+                  onClick={() => {
+                    const next = aiProvider === "nvidia" ? "gemini" : "nvidia";
+                    saveAiProvider(next);
+                    setAiProvider(next);
+                    setError("");
+                  }}
+                >
+                  {aiProvider === "nvidia" ? "Gemini AI पर बदलें" : "NVIDIA AI पर बदलें"}
+                </button>
               </div>
             )}
 
@@ -296,7 +323,7 @@ export default function GlobalVoiceAssistant() {
               <div className="fw-voice-box fw-voice-response">
                 <div className="fw-voice-response-head">
                   <span className="fw-voice-box-label">
-                    <Sparkles size={13} /> AI सलाह
+                    <Sparkles size={13} /> {providerBadge ? `AI सलाह (${providerBadge})` : "AI सलाह"}
                   </span>
                   {ttsSupported && (
                     <div className="fw-voice-audio-controls">

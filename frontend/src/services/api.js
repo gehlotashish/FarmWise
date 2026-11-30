@@ -43,13 +43,19 @@ export const isTokenExpired = () => {
   }
 };
 
+const DEFAULT_TIMEOUT_MS = 35000;
+const OTP_REQUEST_TIMEOUT_MS = 65000;
+const AI_REQUEST_TIMEOUT_MS = 75000;
+
 const inflightGetRequests = new Map();
+const inflightOtpRequests = new Map();
 
 export const request = async (path, options = {}) => {
   const token = getToken();
   const method = (options.method || 'GET').toUpperCase();
   const canCoalesce = method === 'GET' && !options.signal && !options.headers;
   const cacheKey = canCoalesce ? `${API_BASE_URL}${path}::${token || ''}` : null;
+  const timeoutMs = Number(options.timeoutMs) || DEFAULT_TIMEOUT_MS;
 
   const executeFetch = async () => {
     const headers = {
@@ -57,7 +63,51 @@ export const request = async (path, options = {}) => {
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...(options.headers || {}),
     };
-    const response = await fetch(`${API_BASE_URL}${path}`, { ...options, headers });
+
+    const controller = new AbortController();
+    let timedOut = false;
+    const externalSignal = options.signal;
+
+    const handleExternalAbort = () => controller.abort();
+    if (externalSignal) {
+      if (externalSignal.aborted) {
+        controller.abort();
+      } else {
+        externalSignal.addEventListener('abort', handleExternalAbort, { once: true });
+      }
+    }
+
+    const timeoutId = setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, timeoutMs);
+
+    const fetchOptions = { ...options, headers, signal: controller.signal };
+    delete fetchOptions.timeoutMs;
+
+    let response;
+    try {
+      response = await fetch(`${API_BASE_URL}${path}`, fetchOptions);
+    } catch (networkErr) {
+      clearTimeout(timeoutId);
+      if (externalSignal) externalSignal.removeEventListener('abort', handleExternalAbort);
+
+      if (timedOut || networkErr?.name === 'AbortError') {
+        const timeoutError = new Error('सर्वर से जवाब मिलने में अधिक समय लग रहा है। कृपया नेटवर्क जांचें या कुछ सेकंड बाद पुनः प्रयास करें।');
+        timeoutError.status = 504;
+        timeoutError.isTimeout = true;
+        throw timeoutError;
+      }
+
+      const connectionError = new Error('सर्वर से संपर्क नहीं हो पा रहा है। कृपया अपना इंटरनेट कनेक्शन जांचें और पुनः प्रयास करें।');
+      connectionError.status = 0;
+      connectionError.isNetworkError = true;
+      throw connectionError;
+    }
+
+    clearTimeout(timeoutId);
+    if (externalSignal) externalSignal.removeEventListener('abort', handleExternalAbort);
+
     const data = await response.json().catch(() => ({}));
     if (!response.ok) {
       if (response.status === 401 && !path.startsWith('/api/auth/')) {
@@ -69,13 +119,26 @@ export const request = async (path, options = {}) => {
           // Storage or window event unavailable
         }
       }
+
+      const retryHeader = Number(response.headers?.get?.('Retry-After'));
+      const retryAfterSeconds = Number.isFinite(Number(data.retryAfterSeconds))
+        ? Number(data.retryAfterSeconds)
+        : (Number.isFinite(retryHeader) && retryHeader > 0 ? Math.ceil(retryHeader) : null);
+
       const fallbackMsg =
         response.status === 429
-          ? 'बहुत अधिक अनुरोध हो गए हैं। कृपया कुछ सेकंड बाद पुनः प्रयास करें।'
+          ? (retryAfterSeconds
+              ? `कृपया ${retryAfterSeconds} सेकंड प्रतीक्षा करें और पुनः प्रयास करें।`
+              : 'बहुत अधिक अनुरोध हो गए हैं। कृपया कुछ सेकंड बाद पुनः प्रयास करें।')
           : 'An error occurred';
+
       const err = new Error(data.message || fallbackMsg);
       err.status = response.status;
       err.data = data;
+      err.code = data.code || '';
+      if (retryAfterSeconds) err.retryAfterSeconds = retryAfterSeconds;
+      if (data.otpPending) err.otpPending = true;
+      if (response.status === 504) err.isTimeout = true;
       throw err;
     }
     return data;
@@ -96,10 +159,22 @@ export const request = async (path, options = {}) => {
   return executeFetch();
 };
 
-export const requestOTP = (email) => request('/api/auth/request-otp', {
-  method: 'POST',
-  body: JSON.stringify({ email }),
-});
+export const requestOTP = (email) => {
+  const normalized = String(email || '').trim().toLowerCase();
+  const key = normalized || 'default';
+  let pending = inflightOtpRequests.get(key);
+  if (!pending) {
+    pending = request('/api/auth/request-otp', {
+      method: 'POST',
+      body: JSON.stringify({ email: normalized }),
+      timeoutMs: OTP_REQUEST_TIMEOUT_MS,
+    }).finally(() => {
+      inflightOtpRequests.delete(key);
+    });
+    inflightOtpRequests.set(key, pending);
+  }
+  return pending;
+};
 
 export const verifyOTP = async (email, otp) => {
   const data = await request('/api/auth/verify-otp', {
@@ -207,16 +282,20 @@ export const getSchemes = (filters = {}) => {
 };
 
 // Shared AI Sahayak & Crop Doctor APIs
-export const sendSahayakChat = ({ message, history = [], language = 'hi-IN', weatherContext = null }) =>
+export const getAiProviders = () => request('/api/ai/providers');
+
+export const sendSahayakChat = ({ message, history = [], language = 'hi-IN', weatherContext = null, provider = 'auto' }) =>
   request('/api/ai/sahayak/chat', {
     method: 'POST',
-    body: JSON.stringify({ message, history, language, weatherContext }),
+    body: JSON.stringify({ message, history, language, weatherContext, provider }),
+    timeoutMs: AI_REQUEST_TIMEOUT_MS,
   });
 
-export const sendSahayakVoice = ({ transcript, history = [], language = 'hi-IN', weatherContext = null }) =>
+export const sendSahayakVoice = ({ transcript, history = [], language = 'hi-IN', weatherContext = null, provider = 'auto' }) =>
   request('/api/ai/sahayak/voice', {
     method: 'POST',
-    body: JSON.stringify({ transcript, history, language, weatherContext }),
+    body: JSON.stringify({ transcript, history, language, weatherContext, provider }),
+    timeoutMs: AI_REQUEST_TIMEOUT_MS,
   });
 
 export const analyzeCropDoctor = ({
@@ -226,6 +305,7 @@ export const analyzeCropDoctor = ({
   imageDataUrl,
   thumbnailDataUrl = '',
   symptomsNote = '',
+  provider = 'auto',
 }) =>
   request('/api/ai/crop-doctor/analyze', {
     method: 'POST',
@@ -236,7 +316,9 @@ export const analyzeCropDoctor = ({
       imageDataUrl,
       thumbnailDataUrl,
       symptomsNote,
+      provider,
     }),
+    timeoutMs: AI_REQUEST_TIMEOUT_MS,
   });
 
 export const getCropDoctorHistory = ({ limit = 20, cropName = '' } = {}) => {

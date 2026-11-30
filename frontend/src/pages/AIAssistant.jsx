@@ -34,6 +34,12 @@ import {
   stopSpeaking,
 } from "../utils/speech";
 import { PageHeader, StatusBadge, ErrorState } from "../components/ui";
+import AiProviderSelector from "../components/AiProviderSelector";
+import {
+  formatAiProviderLabel,
+  getSavedAiProvider,
+  saveAiProvider,
+} from "../utils/aiProvider";
 import "./AIAssistant.css";
 
 const sanitizeHtml = (html) =>
@@ -239,6 +245,7 @@ function AIAssistant() {
   const [chatError, setChatError] = useState("");
   const [listening, setListening] = useState(false);
   const [voiceLanguage, setVoiceLanguage] = useState("hi-IN");
+  const [aiProvider, setAiProvider] = useState(() => getSavedAiProvider());
   const [autoSpeakVoiceReplies, setAutoSpeakVoiceReplies] = useState(true);
   const [speakingIndex, setSpeakingIndex] = useState(null);
   const [activeCrops, setActiveCrops] = useState([]);
@@ -346,20 +353,23 @@ function AIAssistant() {
             transcript: text,
             history: historyPayload,
             language: voiceLanguage,
+            provider: aiProvider,
           })
         : await sendSahayakChat({
             message: text,
             history: historyPayload,
             language: voiceLanguage,
+            provider: aiProvider,
           });
 
       if (data?.success) {
         const normalized = normalizeAIResponse(data.response);
         const reply = normalized?.trim() ? normalized : getFallbackMessage();
         const spokenText = data.spokenText || reply;
+        const providerBadge = formatAiProviderLabel(data.providerUsed, data.fallbackUsed);
         let insertedIndex = -1;
         setMessages((prev) => {
-          const next = [...prev, { role: "ai", text: reply, spokenText }];
+          const next = [...prev, { role: "ai", text: reply, spokenText, providerBadge }];
           insertedIndex = next.length - 1;
           return next;
         });
@@ -530,7 +540,25 @@ function AIAssistant() {
         }
       />
 
-      {chatError && <ErrorState inline message={chatError} />}
+      {chatError && (
+        <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+          <ErrorState inline message={chatError} />
+          <div style={{ display: "flex", justifyContent: "flex-end" }}>
+            <button
+              type="button"
+              className="fw-btn fw-btn-outline"
+              onClick={() => {
+                const next = aiProvider === "nvidia" ? "gemini" : "nvidia";
+                saveAiProvider(next);
+                setAiProvider(next);
+                setChatError("");
+              }}
+            >
+              {aiProvider === "nvidia" ? "Gemini AI पर बदलें" : "NVIDIA AI पर बदलें"}
+            </button>
+          </div>
+        </div>
+      )}
 
       <div className="fw-card ai-shell">
         <div className="ai-shell-top">
@@ -549,6 +577,8 @@ function AIAssistant() {
           </div>
 
           <div className="ai-voice-toolbar">
+            <AiProviderSelector value={aiProvider} onChange={setAiProvider} />
+
             <div className="ai-lang-switch" role="group" aria-label="आवाज़ और जवाब की भाषा">
               <button
                 type="button"
@@ -595,23 +625,30 @@ function AIAssistant() {
                 {msg.role === "ai" ? (
                   <>
                     {renderMarkdown(msg.text)}
-                    {ttsSupported && (
-                      <div className="ai-msg-audio-bar">
-                        <button
-                          type="button"
-                          className={`ai-tts-btn ${speakingIndex === index ? "is-stop" : ""}`}
-                          onClick={() => playResponseAudio(msg.text, index, msg.spokenText)}
-                        >
-                          {speakingIndex === index ? (
-                            <>
-                              <Square size={12} /> रोकें
-                            </>
-                          ) : (
-                            <>
-                              <Volume2 size={13} /> सुनें
-                            </>
-                          )}
-                        </button>
+                    {(ttsSupported || msg.providerBadge) && (
+                      <div className="ai-msg-audio-bar" style={{ justifyContent: "space-between", alignItems: "center" }}>
+                        {msg.providerBadge ? (
+                          <span style={{ fontSize: "11px", color: "#5c7062", fontWeight: 600 }}>
+                            {msg.providerBadge}
+                          </span>
+                        ) : <span />}
+                        {ttsSupported && (
+                          <button
+                            type="button"
+                            className={`ai-tts-btn ${speakingIndex === index ? "is-stop" : ""}`}
+                            onClick={() => playResponseAudio(msg.text, index, msg.spokenText)}
+                          >
+                            {speakingIndex === index ? (
+                              <>
+                                <Square size={12} /> रोकें
+                              </>
+                            ) : (
+                              <>
+                                <Volume2 size={13} /> सुनें
+                              </>
+                            )}
+                          </button>
+                        )}
                       </div>
                     )}
                   </>

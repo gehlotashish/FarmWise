@@ -30,12 +30,20 @@ services:
         sync: false
       - key: MANDI_API_BASE_URL
         value: https://api.data.gov.in/resource/9ef84268-d588-465a-a308-a864a43d0070
-      - key: AI_API_KEY
-        sync: false
-      - key: AI_BASE_URL
-        sync: false
-      - key: AI_MODEL
+      - key: AI_PROVIDER
         value: auto
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-3.5-flash-lite
+      - key: NVIDIA_API_KEY
+        sync: false
+      - key: NVIDIA_BASE_URL
+        value: https://integrate.api.nvidia.com/v1
+      - key: NVIDIA_MODEL
+        value: nvidia/nemotron-3.5-super-vl-120b-a12b
+      - key: NVIDIA_VISION_MODEL
+        value: nvidia/nemotron-3.5-super-vl-120b-a12b
 
   - type: web
     name: farmwise-frontend

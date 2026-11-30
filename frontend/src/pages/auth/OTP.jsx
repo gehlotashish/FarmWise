@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { ArrowLeft, ArrowRight, Leaf, ShieldCheck, RefreshCw } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { updateUserData } from "../../utils/userData";
@@ -23,7 +23,14 @@ function OTP() {
   const navigate = useNavigate();
   const location = useLocation();
 
-  const email = location.state?.email || "";
+  const email = (() => {
+    if (location.state?.email) return location.state.email;
+    try {
+      return sessionStorage.getItem("farmwise_otp_email") || "";
+    } catch {
+      return "";
+    }
+  })();
   const devOtp = import.meta.env.DEV ? location.state?.devOtp : undefined;
 
   const [otp, setOtp] = useState("");
@@ -32,7 +39,22 @@ function OTP() {
   const [error, setError] = useState("");
   const [statusMessage, setStatusMessage] = useState("");
   const [currentDevOtp, setCurrentDevOtp] = useState(devOtp);
-  const [cooldown, setCooldown] = useState(30);
+  const [cooldown, setCooldown] = useState(() => {
+    const initial = Number(location.state?.cooldownSeconds);
+    return Number.isFinite(initial) && initial >= 0 ? initial : 30;
+  });
+  const isResendingRef = useRef(false);
+  const isVerifyingRef = useRef(false);
+
+  useEffect(() => {
+    if (email) {
+      try {
+        sessionStorage.setItem("farmwise_otp_email", email);
+      } catch {
+        // ignore storage errors
+      }
+    }
+  }, [email]);
 
   useEffect(() => {
     if (cooldown <= 0) return;
@@ -49,7 +71,8 @@ function OTP() {
   }, [email, navigate]);
 
   const handleResend = async () => {
-    if (!email || cooldown > 0 || isResending) return;
+    if (!email || cooldown > 0 || isResending || isResendingRef.current) return;
+    isResendingRef.current = true;
     setIsResending(true);
     setError("");
     setStatusMessage("");
@@ -59,26 +82,37 @@ function OTP() {
         setCurrentDevOtp(response.devOtp);
       }
       setStatusMessage("नया सत्यापन OTP आपके ईमेल पर भेज दिया गया है।");
-      setCooldown(30);
+      setCooldown(response.cooldownSeconds ?? 30);
     } catch (err) {
+      if (err?.retryAfterSeconds) {
+        setCooldown(Math.min(Math.max(1, err.retryAfterSeconds), 900));
+      }
       setError(err.message || "OTP दोबारा भेजने में समस्या आई।");
     } finally {
+      isResendingRef.current = false;
       setIsResending(false);
     }
   };
 
   const handleVerify = async (e) => {
     if (e) e.preventDefault();
+    if (isVerifying || isVerifyingRef.current) return;
     if (otp.length !== 6) {
       setError("कृपया 6 अंकों का OTP दर्ज करें।");
       return;
     }
 
+    isVerifyingRef.current = true;
     setError("");
     setStatusMessage("");
     setIsVerifying(true);
     try {
       const response = await verifyOTP(email, otp);
+      try {
+        sessionStorage.removeItem("farmwise_otp_email");
+      } catch {
+        // ignore
+      }
       updateUserData({
         email,
         farmerId: response.farmerId,
@@ -109,6 +143,7 @@ function OTP() {
     } catch (err) {
       setError(formatOtpError(err.message));
     } finally {
+      isVerifyingRef.current = false;
       setIsVerifying(false);
     }
   };
@@ -202,7 +237,14 @@ function OTP() {
             <button
               type="button"
               className="change-number"
-              onClick={() => navigate("/login")}
+              onClick={() => {
+                try {
+                  sessionStorage.removeItem("farmwise_otp_email");
+                } catch {
+                  // ignore
+                }
+                navigate("/login");
+              }}
               disabled={isVerifying}
             >
               <ArrowLeft size={15} />

@@ -64,8 +64,8 @@ jobs:
           OTP_SECRET: test-otp-secret
           JWT_SECRET: test-jwt-secret
           MANDI_API_KEY: test
-          AI_API_KEY: test
-          AI_BASE_URL: http://localhost:31415
+          GEMINI_API_KEY: test-gemini-key
+          GEMINI_MODEL: gemini-3.8-flash
         run: npm test
 
   # Frontend Build & Tests

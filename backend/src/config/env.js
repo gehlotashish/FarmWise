@@ -27,7 +27,16 @@ export const validateRequiredEnv = () => {
   if (!process.env.MANDI_API_KEY?.trim()) {
     console.warn('[Config] Notice: MANDI_API_KEY not configured; /api/mandi endpoints will return 503 until configured.');
   }
-  if (!(process.env.AI_API_KEY || process.env.FREE_LLM_API_KEY)?.trim()) {
-    console.warn('[Config] Notice: AI_API_KEY not configured; AI Sahayak and AI Crop Doctor endpoints will return 503 until configured.');
+  const hasGemini = Boolean(process.env.GEMINI_API_KEY?.trim());
+  const hasNvidia = Boolean(process.env.NVIDIA_API_KEY?.trim());
+  if (!hasGemini && !hasNvidia) {
+    console.warn('[Config] Notice: Neither GEMINI_API_KEY nor NVIDIA_API_KEY is configured; AI Sahayak and Crop Doctor endpoints will return 503 until at least one is configured.');
+  } else {
+    if (hasGemini && !process.env.GEMINI_MODEL?.trim()) {
+      console.log('[Config] GEMINI_MODEL not set; defaulting to gemini-3.5-flash-lite.');
+    }
+    if (hasNvidia && !process.env.NVIDIA_MODEL?.trim()) {
+      console.log('[Config] NVIDIA_MODEL not set; defaulting to nvidia/nemotron-3.5-super-vl-120b-a12b.');
+    }
   }
 };
