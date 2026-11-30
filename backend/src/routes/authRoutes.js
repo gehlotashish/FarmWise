@@ -16,9 +16,12 @@ export const createAuthRouter = ({ farmerModel = Farmer, emailSender = sendOtpEm
 
   authRouter.post('/request-otp', otpRequestLimiter, validateEmail, handleValidationErrors, async (req, res) => {
     const rawEmail = String(req.body.email || '').trim().toLowerCase();
+    const requestStartedAt = Date.now();
 
     const executeRequest = async () => {
+      const otpGenStart = Date.now();
       const { email, otp } = await generateOTPForEmail(rawEmail);
+      const otpGenMs = Date.now() - otpGenStart;
       const devOtpEnabled = process.env.NODE_ENV === 'development'
         && process.env.ENABLE_DEV_OTP === 'true';
       const providerConfigured = emailSender !== sendOtpEmail || isEmailConfigured();
@@ -26,6 +29,7 @@ export const createAuthRouter = ({ farmerModel = Farmer, emailSender = sendOtpEm
       if (!devOtpEnabled && !providerConfigured) {
         return {
           status: 503,
+          timing: { otpGenMs, smtpMs: 0 },
           body: {
             success: false,
             code: 'EMAIL_NOT_CONFIGURED',
@@ -36,6 +40,7 @@ export const createAuthRouter = ({ farmerModel = Farmer, emailSender = sendOtpEm
       if (devOtpEnabled) {
         return {
           status: 200,
+          timing: { otpGenMs, smtpMs: 0 },
           body: {
             success: true,
             message: 'Development OTP generated',
@@ -46,13 +51,17 @@ export const createAuthRouter = ({ farmerModel = Farmer, emailSender = sendOtpEm
         };
       }
 
-      // Production: send OTP via Email
+      // Production: send OTP via Email and return response immediately after submission
+      const smtpStart = Date.now();
       const emailResult = await emailSender(email, otp);
+      const smtpMs = emailResult.durationMs ?? (Date.now() - smtpStart);
+
       if (!emailResult.success) {
         console.error('[Auth] Email send failed:', emailResult.code || 'ERROR', emailResult.error);
         if (emailResult.isTimeout) {
           return {
             status: 504,
+            timing: { otpGenMs, smtpMs },
             body: {
               success: false,
               code: 'EMAIL_TIMEOUT',
@@ -64,6 +73,7 @@ export const createAuthRouter = ({ farmerModel = Farmer, emailSender = sendOtpEm
         }
         return {
           status: emailResult.isAuthError ? 503 : 502,
+          timing: { otpGenMs, smtpMs },
           body: {
             success: false,
             code: emailResult.code || 'EMAIL_SEND_FAILED',
@@ -74,6 +84,7 @@ export const createAuthRouter = ({ farmerModel = Farmer, emailSender = sendOtpEm
 
       return {
         status: 200,
+        timing: { otpGenMs, smtpMs },
         body: {
           success: true,
           message: 'OTP sent',
@@ -85,6 +96,7 @@ export const createAuthRouter = ({ farmerModel = Farmer, emailSender = sendOtpEm
 
     try {
       let pending = inflightOtpRequests.get(rawEmail);
+      const coalesced = Boolean(pending);
       if (!pending) {
         pending = executeRequest().finally(() => {
           inflightOtpRequests.delete(rawEmail);
@@ -93,16 +105,32 @@ export const createAuthRouter = ({ farmerModel = Farmer, emailSender = sendOtpEm
       }
 
       const result = await pending;
+      const totalMs = Date.now() - requestStartedAt;
+      console.info('[Auth OTP] request-otp processed', {
+        status: result.status,
+        code: result.body?.code || 'OK',
+        coalesced,
+        otpGenMs: result.timing?.otpGenMs ?? 0,
+        smtpMs: result.timing?.smtpMs ?? 0,
+        totalMs,
+      });
+
       if (result.body?.retryAfterSeconds) {
         res.set('Retry-After', String(result.body.retryAfterSeconds));
       }
       return res.status(result.status).json(result.body);
     } catch (error) {
+      const totalMs = Date.now() - requestStartedAt;
       const isRateOrCooldown = error.code === 'OTP_COOLDOWN'
         || error.code === 'OTP_RATE_LIMIT'
         || error.message.includes('cooldown')
         || error.message.includes('Too many');
       const status = isRateOrCooldown ? 429 : 400;
+      console.warn('[Auth OTP] request-otp rejected', {
+        status,
+        code: error.code || 'OTP_ERROR',
+        totalMs,
+      });
       if (error.retryAfterSeconds) {
         res.set('Retry-After', String(error.retryAfterSeconds));
       }

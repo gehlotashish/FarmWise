@@ -1,8 +1,8 @@
 import nodemailer from 'nodemailer';
 
-const SMTP_CONNECTION_TIMEOUT_MS = Number(process.env.SMTP_CONNECTION_TIMEOUT_MS) || 10000;
-const SMTP_GREETING_TIMEOUT_MS = Number(process.env.SMTP_GREETING_TIMEOUT_MS) || 10000;
-const SMTP_SOCKET_TIMEOUT_MS = Number(process.env.SMTP_SOCKET_TIMEOUT_MS) || 15000;
+const SMTP_CONNECTION_TIMEOUT_MS = Number(process.env.SMTP_CONNECTION_TIMEOUT_MS) || 8000;
+const SMTP_GREETING_TIMEOUT_MS = Number(process.env.SMTP_GREETING_TIMEOUT_MS) || 8000;
+const SMTP_SOCKET_TIMEOUT_MS = Number(process.env.SMTP_SOCKET_TIMEOUT_MS) || 12000;
 
 let transporter = null;
 let transporterConfigKey = '';
@@ -34,9 +34,8 @@ const getTransporter = () => {
     host,
     port,
     secure,
-    pool: true,
-    maxConnections: 3,
-    maxMessages: 50,
+    // Fresh TLS connection per OTP avoids stale pooled sockets after Render/Gmail idle timeouts
+    pool: false,
     // Prefer IPv4 on cloud hosts (e.g., Render) to avoid long IPv6 SMTP handshake stalls
     family: 4,
     connectionTimeout: SMTP_CONNECTION_TIMEOUT_MS,
@@ -74,6 +73,7 @@ export const sendOtpEmail = async (email, otp, { customTransporter = null } = {}
     };
   }
 
+  const smtpStart = Date.now();
   try {
     await activeTransporter.sendMail({
       from: `"FarmWise" <${process.env.EMAIL_USER}>`,
@@ -89,18 +89,28 @@ export const sendOtpEmail = async (email, otp, { customTransporter = null } = {}
         </div>
       `,
     });
-    return { success: true };
+    const durationMs = Date.now() - smtpStart;
+    console.info('[SMTP] OTP email submitted', { durationMs });
+    return { success: true, durationMs };
   } catch (error) {
+    const durationMs = Date.now() - smtpStart;
     const code = error?.code || '';
     const msg = error?.message || 'SMTP delivery failed';
     const isTimeout = code === 'ETIMEDOUT' || code === 'ESOCKET' || /timeout|timed out/i.test(msg);
     const isAuthError = code === 'EAUTH' || error?.responseCode === 535 || /invalid login|authentication/i.test(msg);
+
+    console.warn('[SMTP] OTP email failed', {
+      durationMs,
+      code: isTimeout ? 'EMAIL_TIMEOUT' : isAuthError ? 'EMAIL_AUTH_ERROR' : 'EMAIL_SEND_FAILED',
+      smtpCode: code || undefined,
+    });
 
     return {
       success: false,
       code: isTimeout ? 'EMAIL_TIMEOUT' : isAuthError ? 'EMAIL_AUTH_ERROR' : 'EMAIL_SEND_FAILED',
       isTimeout,
       isAuthError,
+      durationMs,
       error: msg,
     };
   }

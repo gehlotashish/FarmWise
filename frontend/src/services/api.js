@@ -159,18 +159,58 @@ export const request = async (path, options = {}) => {
   return executeFetch();
 };
 
+export const warmupBackend = async () => {
+  if (!API_BASE_URL) return false;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 45000);
+  const startedAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  try {
+    const res = await fetch(`${API_BASE_URL}/api/health`, {
+      method: 'GET',
+      cache: 'no-store',
+      signal: controller.signal,
+    });
+    const durationMs = Math.round((typeof performance !== 'undefined' ? performance.now() : Date.now()) - startedAt);
+    console.info('[FarmWise] Backend warmup ping completed', { status: res.status, durationMs });
+    return res.ok;
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timer);
+  }
+};
+
 export const requestOTP = (email) => {
   const normalized = String(email || '').trim().toLowerCase();
   const key = normalized || 'default';
   let pending = inflightOtpRequests.get(key);
   if (!pending) {
+    const startedAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    console.info('[FarmWise OTP] requestOTP started', { timeoutMs: OTP_REQUEST_TIMEOUT_MS });
     pending = request('/api/auth/request-otp', {
       method: 'POST',
       body: JSON.stringify({ email: normalized }),
       timeoutMs: OTP_REQUEST_TIMEOUT_MS,
-    }).finally(() => {
-      inflightOtpRequests.delete(key);
-    });
+    })
+      .then((res) => {
+        const durationMs = Math.round((typeof performance !== 'undefined' ? performance.now() : Date.now()) - startedAt);
+        console.info('[FarmWise OTP] requestOTP succeeded', { durationMs });
+        return res;
+      })
+      .catch((err) => {
+        const durationMs = Math.round((typeof performance !== 'undefined' ? performance.now() : Date.now()) - startedAt);
+        console.warn('[FarmWise OTP] requestOTP finished with error', {
+          durationMs,
+          status: err?.status,
+          code: err?.code || '',
+          isTimeout: Boolean(err?.isTimeout),
+          isNetworkError: Boolean(err?.isNetworkError),
+        });
+        throw err;
+      })
+      .finally(() => {
+        inflightOtpRequests.delete(key);
+      });
     inflightOtpRequests.set(key, pending);
   }
   return pending;

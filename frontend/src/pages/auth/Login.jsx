@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Leaf, Mail, ArrowRight, ShieldCheck } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { requestOTP } from "../../services/api";
+import { requestOTP, warmupBackend } from "../../services/api";
 import "./Login.css";
 
 function formatOtpRequestError(err) {
@@ -39,6 +39,7 @@ function Login() {
   });
   const [error, setError] = useState("");
   const [canProceedExistingOtp, setCanProceedExistingOtp] = useState(false);
+  const [slowNotice, setSlowNotice] = useState("");
   const [cooldown, setCooldown] = useState(0);
   const [loading, setLoading] = useState(false);
   const isSubmittingRef = useRef(false);
@@ -48,6 +49,18 @@ function Login() {
   const redirectTo = location.state?.from || localStorage.getItem("farmwise_redirect_after_login");
 
   useEffect(() => {
+    warmupBackend();
+  }, []);
+
+  useEffect(() => {
+    if (!loading) return;
+    const timer = setTimeout(() => {
+      setSlowNotice("सर्वर सक्रिय हो रहा है और OTP ईमेल भेजा जा रहा है, कृपया प्रतीक्षा करें...");
+    }, 6000);
+    return () => clearTimeout(timer);
+  }, [loading]);
+
+  useEffect(() => {
     if (cooldown <= 0) return;
     const timer = setInterval(() => {
       setCooldown((prev) => (prev > 0 ? prev - 1 : 0));
@@ -55,7 +68,7 @@ function Login() {
     return () => clearInterval(timer);
   }, [cooldown]);
 
-  const goToOtpPage = (targetEmail, devOtp, cooldownSecs = 30) => {
+  const goToOtpPage = (targetEmail, devOtp, cooldownSecs = 30, uncertainDelivery = false) => {
     try {
       sessionStorage.setItem("farmwise_otp_email", targetEmail);
     } catch {
@@ -67,6 +80,7 @@ function Login() {
         devOtp,
         from: redirectTo,
         cooldownSeconds: cooldownSecs,
+        uncertainDelivery,
       },
     });
   };
@@ -83,6 +97,7 @@ function Login() {
 
     isSubmittingRef.current = true;
     setError("");
+    setSlowNotice("");
     setCanProceedExistingOtp(false);
     setLoading(true);
     try {
@@ -98,6 +113,7 @@ function Login() {
       setError(formatOtpRequestError(err));
     } finally {
       isSubmittingRef.current = false;
+      setSlowNotice("");
       setLoading(false);
     }
   };
@@ -151,6 +167,12 @@ function Login() {
             />
           </div>
 
+          {loading && slowNotice && !error && (
+            <p className="login-note" role="status" style={{ marginTop: "8px", marginBottom: "4px" }}>
+              {slowNotice}
+            </p>
+          )}
+
           {error && (
             <p className="auth-error" role="alert">
               {error}
@@ -160,7 +182,7 @@ function Login() {
           {canProceedExistingOtp && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim().toLowerCase()) && (
             <button
               type="button"
-              onClick={() => goToOtpPage(email.trim().toLowerCase(), undefined, cooldown > 0 ? cooldown : 30)}
+              onClick={() => goToOtpPage(email.trim().toLowerCase(), undefined, cooldown > 0 ? cooldown : 30, true)}
               style={{
                 marginTop: "10px",
                 width: "100%",

@@ -37,7 +37,11 @@ function OTP() {
   const [isResending, setIsResending] = useState(false);
   const [isVerifying, setIsVerifying] = useState(false);
   const [error, setError] = useState("");
-  const [statusMessage, setStatusMessage] = useState("");
+  const [statusMessage, setStatusMessage] = useState(() =>
+    location.state?.uncertainDelivery
+      ? "यदि आपके ईमेल पर OTP आ गया है तो नीचे 6 अंकों का कोड दर्ज करें। ईमेल आने में कभी-कभी 1–2 मिनट लग सकते हैं।"
+      : ""
+  );
   const [currentDevOtp, setCurrentDevOtp] = useState(devOtp);
   const [cooldown, setCooldown] = useState(() => {
     const initial = Number(location.state?.cooldownSeconds);
