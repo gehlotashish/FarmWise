@@ -1,0 +1,42 @@
+.mandi-crop-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.mandi-crop-cell span {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.mandi-loc-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.mandi-disclaimer {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 13px 16px;
+  border-radius: 12px;
+  background: var(--light-green);
+  border: 1px solid #CBE4CF;
+  color: var(--dark-green);
+  font-size: 13px;
+}
+
+.mandi-disclaimer p {
+  margin: 0;
+}
+
+.spin {
+  animation: mandi-spin 0.9s linear infinite;
+}
+
+@keyframes mandi-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}

@@ -1,0 +1,322 @@
+import {
+  Store,
+  Wheat,
+  MapPin,
+  RefreshCw,
+  Filter,
+  TrendingUp,
+} from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  getMandiPrices,
+  getMandiStates,
+  getMandiCommodities,
+} from "../services/api";
+import {
+  PageHeader,
+  SummaryCard,
+  SearchBar,
+  FilterDropdown,
+  DataTable,
+  StatusBadge,
+  EmptyState,
+  LoadingSkeleton,
+  ErrorState,
+  ChartCard,
+  BarChartList,
+} from "../components/ui";
+import "./MandiPrices.css";
+
+const formatPrice = (value) => {
+  if (value === null || value === undefined || Number.isNaN(Number(value))) return "उपलब्ध नहीं";
+  return `₹${Number(value).toLocaleString("en-IN")}`;
+};
+
+function MandiPrices() {
+  const [prices, setPrices] = useState([]);
+  const [states, setStates] = useState([]);
+  const [commodities, setCommodities] = useState([]);
+  const [selectedState, setSelectedState] = useState("");
+  const [selectedDistrict, setSelectedDistrict] = useState("");
+  const [selectedMarket, setSelectedMarket] = useState("");
+  const [selectedCommodity, setSelectedCommodity] = useState("");
+  const [searchQuery, setSearchQuery] = useState("");
+
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [source, setSource] = useState("data.gov.in");
+  const [updatedDate, setUpdatedDate] = useState("");
+  const [total, setTotal] = useState(0);
+
+  const loadMandiData = useCallback(async () => {
+    setLoading(true);
+    setError("");
+    try {
+      const promises = [
+        getMandiPrices({
+          state: selectedState || undefined,
+          district: selectedDistrict || undefined,
+          market: selectedMarket || undefined,
+          commodity: selectedCommodity || undefined,
+        }),
+      ];
+      if (states.length === 0) promises.push(getMandiStates());
+      if (commodities.length === 0) promises.push(getMandiCommodities());
+
+      const results = await Promise.all(promises);
+      const pricesRes = results[0];
+      if (results[1]) setStates(results[1].data || []);
+      if (results[2]) setCommodities(results[2].data || []);
+
+      setPrices(pricesRes.data || []);
+      setTotal(pricesRes.meta?.total ?? pricesRes.data?.length ?? 0);
+      setSource(pricesRes.meta?.source || "data.gov.in");
+      setUpdatedDate(pricesRes.meta?.updatedDate || "");
+    } catch (err) {
+      setError(err.message || "मंडी भाव लोड करने में त्रुटि हुई। कृपया पुनः प्रयास करें।");
+      setPrices([]);
+      setTotal(0);
+    } finally {
+      setLoading(false);
+    }
+  }, [selectedState, selectedDistrict, selectedMarket, selectedCommodity, states.length, commodities.length]);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      loadMandiData();
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [loadMandiData]);
+
+  const districtOptions = useMemo(() => {
+    const set = new Set();
+    prices.forEach((p) => {
+      if ((!selectedState || p.state === selectedState) && p.district) set.add(p.district);
+    });
+    return Array.from(set).sort();
+  }, [prices, selectedState]);
+
+  const marketOptions = useMemo(() => {
+    const set = new Set();
+    prices.forEach((p) => {
+      if ((!selectedDistrict || p.district === selectedDistrict) && p.market) set.add(p.market);
+    });
+    return Array.from(set).sort();
+  }, [prices, selectedDistrict]);
+
+  const cropOptions = useMemo(() => {
+    const set = new Set(commodities);
+    prices.forEach((p) => {
+      if (p.crop) set.add(p.crop);
+    });
+    return Array.from(set).filter(Boolean).sort();
+  }, [prices, commodities]);
+
+  const filteredPrices = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return prices.filter((p) => {
+      if (selectedCommodity && p.crop !== selectedCommodity) return false;
+      if (selectedMarket && p.market !== selectedMarket) return false;
+      if (selectedDistrict && p.district !== selectedDistrict) return false;
+      if (q) {
+        return (
+          String(p.crop || "").toLowerCase().includes(q) ||
+          String(p.market || "").toLowerCase().includes(q) ||
+          String(p.district || "").toLowerCase().includes(q) ||
+          String(p.state || "").toLowerCase().includes(q) ||
+          String(p.variety || "").toLowerCase().includes(q)
+        );
+      }
+      return true;
+    });
+  }, [prices, selectedCommodity, selectedMarket, selectedDistrict, searchQuery]);
+
+  const topComparisonItems = useMemo(() => {
+    return filteredPrices
+      .filter((p) => Number.isFinite(Number(p.modalPrice)) && Number(p.modalPrice) > 0)
+      .slice(0, 6)
+      .map((p, idx) => ({
+        key: `${p.id}-${idx}`,
+        label: `${p.crop} — ${p.market || p.district || "मंडी"}`,
+        value: Number(p.modalPrice),
+      }));
+  }, [filteredPrices]);
+
+  const columns = [
+    {
+      key: "crop",
+      label: "फसल / किस्म",
+      render: (row) => (
+        <div className="mandi-crop-cell">
+          <strong>{row.crop || "—"}</strong>
+          {(row.variety || row.grade) && (
+            <span>{[row.variety, row.grade].filter(Boolean).join(" • ")}</span>
+          )}
+        </div>
+      ),
+    },
+    {
+      key: "market",
+      label: "मंडी",
+      render: (row) => (
+        <span className="mandi-loc-cell">
+          <MapPin size={13} color="#237A45" />
+          {row.market || "—"}
+        </span>
+      ),
+    },
+    { key: "district", label: "जिला" },
+    { key: "state", label: "राज्य" },
+    { key: "minPrice", label: "न्यूनतम", render: (row) => formatPrice(row.minPrice) },
+    { key: "maxPrice", label: "अधिकतम", render: (row) => formatPrice(row.maxPrice) },
+    {
+      key: "modalPrice",
+      label: "मोडल भाव (/ क्विंटल)",
+      render: (row) => <StatusBadge variant="success">{formatPrice(row.modalPrice)}</StatusBadge>,
+    },
+    {
+      key: "arrivalDate",
+      label: "तिथि",
+      render: (row) =>
+        row.arrivalDate ? new Date(row.arrivalDate).toLocaleDateString("hi-IN") : "—",
+    },
+  ];
+
+  const formattedUpdated = updatedDate
+    ? new Date(updatedDate).toLocaleString("hi-IN", {
+        day: "2-digit",
+        month: "short",
+        hour: "2-digit",
+        minute: "2-digit",
+      })
+    : "लाइव डेटा";
+
+  return (
+    <section className="fw-page mandi-page-v2">
+      <PageHeader
+        eyebrow="AGMARKNET लाइव डेटा"
+        title="मंडी भाव"
+        subtitle={`भारत सरकार के आधिकारिक पोर्टल (${source}) से ताज़ा मंडी भाव प्रति क्विंटल में।`}
+        actions={
+          <button
+            type="button"
+            className="fw-btn fw-btn-secondary"
+            onClick={loadMandiData}
+            disabled={loading}
+          >
+            <RefreshCw size={16} className={loading ? "spin" : ""} />
+            रीफ्रेश करें
+          </button>
+        }
+      />
+
+      <div className="fw-grid-3">
+        <SummaryCard icon={Store} label="कुल रिकॉर्ड" value={String(total)} hint={`अपडेट: ${formattedUpdated}`} tone="green" highlight />
+        <SummaryCard icon={MapPin} label="उपलब्ध राज्य" value={String(states.length)} tone="dark" />
+        <SummaryCard icon={Wheat} label="उपलब्ध फसलें" value={String(cropOptions.length)} tone="blue" />
+      </div>
+
+      <div className="fw-toolbar">
+        <SearchBar
+          value={searchQuery}
+          onChange={setSearchQuery}
+          placeholder="फसल, मंडी, जिला या राज्य खोजें..."
+        />
+        <FilterDropdown
+          icon={MapPin}
+          value={selectedState}
+          onChange={(val) => {
+            setSelectedState(val);
+            setSelectedDistrict("");
+            setSelectedMarket("");
+          }}
+          placeholder="सभी राज्य"
+          options={states}
+        />
+        <FilterDropdown
+          value={selectedDistrict}
+          onChange={(val) => {
+            setSelectedDistrict(val);
+            setSelectedMarket("");
+          }}
+          placeholder="सभी जिले"
+          options={districtOptions}
+          disabled={!selectedState && districtOptions.length === 0}
+        />
+        <FilterDropdown
+          value={selectedMarket}
+          onChange={setSelectedMarket}
+          placeholder="सभी मंडियाँ"
+          options={marketOptions}
+          disabled={marketOptions.length === 0}
+        />
+        <FilterDropdown
+          icon={Wheat}
+          value={selectedCommodity}
+          onChange={setSelectedCommodity}
+          placeholder="सभी फसलें"
+          options={cropOptions}
+        />
+      </div>
+
+      {error && <ErrorState inline message={error} onRetry={loadMandiData} />}
+
+      {loading ? (
+        <LoadingSkeleton count={4} variant="table" />
+      ) : filteredPrices.length === 0 ? (
+        <EmptyState
+          icon={Store}
+          title="कोई मंडी भाव उपलब्ध नहीं हैं"
+          description="कृपया राज्य/जिला/फसल फ़िल्टर बदलें या थोड़ी देर बाद रीफ्रेश करें।"
+          actionLabel="सभी फ़िल्टर साफ़ करें"
+          onAction={() => {
+            setSelectedState("");
+            setSelectedDistrict("");
+            setSelectedMarket("");
+            setSelectedCommodity("");
+            setSearchQuery("");
+          }}
+        />
+      ) : (
+        <>
+          {topComparisonItems.length > 0 && (
+            <ChartCard
+              title="मंडी भाव तुलना"
+              subtitle="चयनित मंडियों में प्रमुख फसलों का मोडल भाव (₹ प्रति क्विंटल)"
+              action={<TrendingUp size={20} color="#237A45" />}
+            >
+              <BarChartList
+                items={topComparisonItems}
+                formatValue={(v) => `₹${v.toLocaleString("en-IN")}`}
+              />
+            </ChartCard>
+          )}
+
+          <section className="fw-card">
+            <div className="fw-card-header">
+              <div>
+                <h2 className="fw-card-title">आज के मंडी भाव</h2>
+                <p className="fw-card-subtitle">दिखाए गए रिकॉर्ड: {filteredPrices.length}</p>
+              </div>
+              <StatusBadge variant="info">{source}</StatusBadge>
+            </div>
+            <DataTable
+              columns={columns}
+              rows={filteredPrices}
+              rowKey={(row, idx) => `${row.id}-${idx}`}
+            />
+          </section>
+        </>
+      )}
+
+      <div className="mandi-disclaimer">
+        <Filter size={17} />
+        <p>
+          <strong>स्रोत और अस्वीकरण:</strong> यह डेटा भारत सरकार के data.gov.in (AGMARKNET) से प्राप्त है। खरीद-बिक्री से पहले अपनी स्थानीय मंडी में भाव की पुष्टि अवश्य करें।
+        </p>
+      </div>
+    </section>
+  );
+}
+
+export default MandiPrices;

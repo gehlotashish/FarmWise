@@ -1,0 +1,126 @@
+.settings-shell {
+  display: grid;
+  grid-template-columns: 240px minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+
+.settings-nav {
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.settings-nav-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 14px;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text-secondary);
+  text-align: left;
+  font-size: 14px;
+}
+
+.settings-nav-btn:hover {
+  background: var(--bg-page);
+  color: var(--text-primary);
+}
+
+.settings-nav-btn.active {
+  background: var(--light-green);
+  color: var(--dark-green);
+}
+
+.settings-panel {
+  padding: 24px;
+}
+
+.settings-fields-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.settings-field-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--bg-page);
+  border: 1px solid var(--border-color);
+}
+
+.settings-field-row strong {
+  display: block;
+  font-size: 14.5px;
+  color: var(--text-primary);
+}
+
+.settings-field-row span {
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+
+.settings-toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--bg-page);
+  border: 1px solid #EEF2EE;
+}
+
+.settings-toggle-row strong {
+  display: block;
+  font-size: 14px;
+  color: var(--text-primary);
+}
+
+.settings-toggle-row span {
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+
+.settings-toggle-row input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--primary-green);
+  cursor: pointer;
+}
+
+.settings-muted {
+  margin: 0;
+  font-size: 14px;
+  color: var(--text-secondary);
+}
+
+@media (max-width: 900px) {
+  .settings-shell {
+    grid-template-columns: 1fr;
+  }
+  .settings-nav {
+    flex-direction: row;
+    overflow-x: auto;
+  }
+  .settings-nav-btn {
+    width: auto;
+    white-space: nowrap;
+  }
+}
+
+@media (max-width: 600px) {
+  .settings-panel {
+    padding: 18px 16px;
+  }
+  .settings-field-row {
+    flex-wrap: wrap;
+  }
+}

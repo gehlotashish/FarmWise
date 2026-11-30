@@ -1,0 +1,117 @@
+.schemes-filters {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.scheme-filter-btn {
+  padding: 8px 15px;
+  border-radius: 999px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-card);
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.scheme-filter-btn:hover:not(.active) {
+  background: var(--light-green);
+  border-color: var(--accent-border, #B7DFC0);
+  color: var(--dark-green);
+}
+
+.scheme-filter-btn.active {
+  background: var(--primary-green);
+  border-color: var(--primary-green);
+  color: #ffffff;
+}
+
+.schemes-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.scheme-card-v2 {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.scheme-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.scheme-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: var(--light-green);
+  color: var(--primary-green);
+  display: grid;
+  place-items: center;
+}
+
+.scheme-card-v2 h2 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.scheme-desc {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--text-secondary);
+  flex: 1;
+}
+
+.scheme-meta-box {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: var(--bg-page);
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.scheme-footer {
+  padding-top: 12px;
+  border-top: 1px solid #F0F3F0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.scheme-modal-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.scheme-modal-body h4 {
+  margin: 0 0 4px;
+  font-size: 14px;
+  color: var(--dark-green);
+}
+
+.scheme-modal-body p {
+  margin: 0;
+  font-size: 14px;
+  color: var(--text-secondary);
+  line-height: 1.55;
+}
+
+@media (max-width: 768px) {
+  .schemes-grid {
+    grid-template-columns: 1fr;
+  }
+}

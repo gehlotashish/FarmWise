@@ -1,0 +1,235 @@
+/* Devanagari Font Support for Hindi text */
+@import url('https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@400;500;600;700&family=Mukta:wght@400;500;600;700&display=swap');
+
+/* =========================
+   FARMWISE DESIGN SYSTEM
+========================= */
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+:root {
+  --devanagari-font: 'Noto Sans Devanagari', 'Mukta', 'Segoe UI', Arial, sans-serif;
+
+  /* Core Theme Tokens */
+  --primary-green: #237A45;
+  --dark-green: #174D32;
+  --accent-green: #2D9356;
+  --light-green: #EAF5EC;
+  --bg-page: #F6F8F5;
+  --bg-card: #FFFFFF;
+  --text-primary: #1F2937;
+  --text-secondary: #6B7280;
+  --border-color: #E5EAE5;
+
+  /* Compatibility Aliases */
+  --accent: var(--primary-green);
+  --accent-hover: var(--dark-green);
+  --accent-bg: var(--light-green);
+  --accent-border: #B7DFC0;
+  --border: var(--border-color);
+
+  /* Status Colors */
+  --success: #15803D;
+  --success-bg: #EAF5EC;
+  --warning: #B45309;
+  --warning-bg: #FEF3C7;
+  --danger: #B91C1C;
+  --danger-bg: #FEF2F2;
+  --danger-border: #FECACA;
+  --info: #1D4ED8;
+  --info-bg: #EFF6FF;
+
+  /* Elevation & Radii */
+  --radius-sm: 10px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --shadow-sm: 0 2px 8px rgba(23, 77, 50, 0.04);
+  --shadow: 0 4px 16px rgba(23, 77, 50, 0.06);
+  --shadow-lg: 0 10px 28px rgba(23, 77, 50, 0.1);
+}
+
+/* Shared inline feedback banners for forms & auth */
+.auth-error {
+  margin: 12px 0 0;
+  padding: 10px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--danger-bg);
+  border: 1px solid var(--danger-border);
+  color: var(--danger);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.45;
+}
+
+.auth-status {
+  margin: 12px 0 0;
+  padding: 10px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--light-green);
+  border: 1px solid var(--accent-border);
+  color: var(--primary-green);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.45;
+}
+
+html {
+  overflow-x: hidden;
+  scroll-behavior: smooth;
+}
+
+body {
+  font-family: var(--devanagari-font);
+  background: var(--bg-page);
+  color: var(--text-primary);
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  line-height: 1.55;
+  font-size: 15px;
+  overflow-x: hidden;
+}
+
+.hindi-text {
+  font-feature-settings: "kern" 1, "liga" 1;
+  letter-spacing: 0.015em;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+button {
+  border: none;
+  cursor: pointer;
+  font-family: var(--devanagari-font);
+  transition: background-color 0.18s ease, color 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease, transform 0.15s ease;
+}
+
+:where(button) {
+  background: var(--light-green);
+  color: var(--primary-green);
+  padding: 10px 18px;
+  border-radius: var(--radius-md);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+:where(button):hover:not(:disabled) {
+  background: #DCEEE0;
+}
+
+button:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--primary-green);
+  outline-offset: 2px;
+}
+
+/* Subtle scrollbar polish */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(35, 122, 69, 0.22);
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(35, 122, 69, 0.38);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+a {
+  text-decoration: none;
+  color: inherit;
+}
+
+.app {
+  display: flex;
+  min-height: 100vh;
+  width: 100%;
+}
+
+.main-content {
+  margin-left: 240px;
+  width: calc(100% - 240px);
+  min-width: 0;
+  padding: 0 28px 36px;
+  transition: margin-left 0.3s ease, width 0.3s ease;
+  min-height: 100vh;
+  box-sizing: border-box;
+  overflow-x: clip;
+}
+
+.page-loading {
+  min-height: 50vh;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 12px;
+  color: var(--text-secondary);
+  font-size: 15px;
+}
+
+.page-loading-mark {
+  font-size: 32px;
+  animation: page-loading-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes page-loading-pulse {
+  50% {
+    transform: scale(1.12);
+    opacity: 0.65;
+  }
+}
+
+@media (max-width: 1200px) and (min-width: 769px) {
+  .main-content {
+    margin-left: 210px;
+    width: calc(100% - 210px);
+    padding: 0 20px 28px;
+  }
+}
+
+@media (max-width: 768px) {
+  .main-content {
+    margin-left: 0;
+    width: 100%;
+    padding: 0 16px 24px;
+  }
+}
+
+@media (max-width: 480px) {
+  .main-content {
+    padding: 0 12px 24px;
+  }
+}

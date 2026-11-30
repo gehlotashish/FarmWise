@@ -1,0 +1,232 @@
+/* =========================
+   SIDEBAR STYLES
+   Dark Green Agricultural SaaS Navigation
+========================= */
+
+:root {
+  --sidebar-width: 240px;
+  --sidebar-bg: linear-gradient(180deg, #174D32 0%, #14422B 65%, #1B5A38 100%);
+  --sidebar-border: rgba(255, 255, 255, 0.08);
+  --sidebar-active: linear-gradient(90deg, #2D9356 0%, #237A45 100%);
+  --sidebar-hover: rgba(255, 255, 255, 0.08);
+  --sidebar-text: #EAF5EC;
+  --sidebar-muted: #B8D4BE;
+}
+
+.sidebar {
+  width: var(--sidebar-width);
+  height: 100vh;
+  min-height: 100vh;
+  box-sizing: border-box;
+  overflow-y: auto;
+  overflow-x: hidden;
+  background: var(--sidebar-bg);
+  border-right: 1px solid var(--sidebar-border);
+  padding: 24px 14px 20px;
+  position: fixed;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  transition: width 0.3s ease, transform 0.3s ease;
+  z-index: 1000;
+  transform: translateX(0);
+  font-family: var(--devanagari-font, 'Noto Sans Devanagari', 'Mukta', 'Arial', sans-serif);
+}
+
+.sidebar-content {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+}
+
+/* =========================
+   SIDEBAR LOGO
+========================= */
+.logo {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 2px 6px 26px;
+  transition: padding 0.3s ease;
+}
+
+.logo-text {
+  min-width: 0;
+  flex: 1;
+}
+
+.logo-mark {
+  width: 38px;
+  height: 38px;
+  display: grid;
+  place-items: center;
+  color: #ffffff;
+  background: linear-gradient(135deg, var(--accent-green, #2D9356) 0%, var(--primary-green, #237A45) 100%);
+  border-radius: 11px;
+  flex-shrink: 0;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+}
+
+.logo h2 {
+  font-size: 22px;
+  line-height: 1.1;
+  letter-spacing: -0.4px;
+  font-weight: 700;
+  color: #ffffff;
+  white-space: nowrap;
+}
+
+.logo span {
+  display: block;
+  margin-top: 3px;
+  font-size: 11px;
+  line-height: 1.3;
+  color: var(--sidebar-muted);
+  font-weight: 400;
+}
+
+.sidebar-close-btn {
+  display: none;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--sidebar-text);
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.sidebar-close-btn:hover {
+  background: rgba(255, 255, 255, 0.22);
+}
+
+/* =========================
+   NAVIGATION
+========================= */
+.sidebar nav {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex-grow: 1;
+}
+
+.sidebar nav a,
+.sidebar-bottom a {
+  display: flex;
+  gap: 13px;
+  align-items: center;
+  padding: 11px 16px;
+  border-radius: 12px;
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--sidebar-text);
+  transition: background 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease;
+  text-decoration: none;
+  position: relative;
+}
+
+.sidebar nav a svg,
+.sidebar-bottom a svg {
+  flex-shrink: 0;
+  width: 19px;
+  height: 19px;
+  opacity: 0.9;
+}
+
+.sidebar nav a:hover,
+.sidebar-bottom a:hover {
+  background: var(--sidebar-hover);
+}
+
+.sidebar nav a:focus-visible,
+.sidebar-bottom a:focus-visible,
+.sidebar-close-btn:focus-visible {
+  outline: 2px solid rgba(255, 255, 255, 0.8);
+  outline-offset: 2px;
+}
+
+.sidebar nav a.active,
+.sidebar-bottom a.active {
+  background: var(--sidebar-active);
+  color: #ffffff;
+  font-weight: 600;
+  box-shadow: 0 6px 16px rgba(10, 44, 24, 0.28);
+}
+
+.sidebar nav a.active svg,
+.sidebar-bottom a.active svg {
+  opacity: 1;
+}
+
+/* =========================
+   BOTTOM NAVIGATION
+========================= */
+.sidebar-bottom {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* =========================
+   MOBILE SIDEBAR OVERLAY
+========================= */
+.sidebar-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(6, 30, 20, 0.5);
+  backdrop-filter: blur(2px);
+  display: none;
+  z-index: 999;
+}
+
+/* =========================
+   TABLET & MOBILE RESPONSIVE
+========================= */
+@media (max-width: 1200px) and (min-width: 769px) {
+  .sidebar {
+    width: 210px;
+    padding: 20px 10px 16px;
+  }
+
+  .logo {
+    padding: 2px 4px 20px;
+  }
+
+  .logo h2 {
+    font-size: 20px;
+  }
+
+  .sidebar nav a,
+  .sidebar-bottom a {
+    padding: 10px 12px;
+    font-size: 14px;
+    gap: 10px;
+  }
+}
+
+@media (max-width: 768px) {
+  .sidebar {
+    width: 260px;
+    transform: translateX(-100%);
+    box-shadow: 8px 0 30px rgba(0, 0, 0, 0.25);
+  }
+
+  .sidebar.active {
+    transform: translateX(0);
+  }
+
+  .sidebar-close-btn {
+    display: grid;
+  }
+
+  .sidebar-overlay.active {
+    display: block;
+  }
+}

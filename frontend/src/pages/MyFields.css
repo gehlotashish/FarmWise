@@ -1,0 +1,147 @@
+.fields-grid-v2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.field-card-v2 {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.field-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.field-title-group {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.field-title-group > div {
+  min-width: 0;
+}
+
+.field-icon-v2 {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: var(--light-green);
+  color: var(--primary-green);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.field-title-group h3 {
+  margin: 0;
+  font-size: 17.5px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.field-loc-sub {
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.field-actions-v2 {
+  display: flex;
+  gap: 6px;
+}
+
+.field-specs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.field-spec-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: var(--bg-page);
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.field-spec-item strong {
+  color: var(--text-primary);
+}
+
+.field-utilization {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.field-util-head {
+  display: flex;
+  justify-content: space-between;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.field-util-head strong {
+  color: var(--text-primary);
+}
+
+.field-util-bar {
+  width: 100%;
+  height: 8px;
+  border-radius: 999px;
+  background: #E8EFE9;
+  overflow: hidden;
+}
+
+.field-util-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--primary-green);
+}
+
+.field-crops-section {
+  padding-top: 12px;
+  border-top: 1px solid #F0F3F0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.field-crops-label {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.field-crops-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.field-no-crops {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+@media (max-width: 960px) {
+  .fields-grid-v2 {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 480px) {
+  .field-specs {
+    grid-template-columns: 1fr;
+  }
+}
