@@ -212,7 +212,7 @@ CRITICAL DIAGNOSTIC & SAFETY RULES:
    - "abiotic_stress" (सूखा, जलभराव, पाला, लू, रासायनिक झुलसा)
    - "healthy_or_unclear" (स्वस्थ या तस्वीर धुंधली/अस्पष्ट)
 3. If the image is blurry, too far, dark, or does not clearly show a plant/leaf symptom, honestly set problemCategory="healthy_or_unclear", needsMoreInfo=true, confidenceScore <= 40, and ask clear followUpQuestions (e.g., पास की साफ फोटो, पत्ती के निचले हिस्से की फोटो, फसल की उम्र).
-4. NEVER invent or prescribe specific pesticide/fungicide chemical brand names or ml/g/acre dosages without verified agronomic confirmation. Focus on safe cultural, mechanical, field hygiene, moisture management, and general IPM practices, and advise consulting KVK / कृषि विशेषज्ञ before chemical spray.
+4. NEVER mention commercial pesticide/fungicide brand names or invent unverified ml/g/acre dosages. However, DO include standard generic technical / active-ingredient chemical formulas (जैसे Mancozeb, Azoxystrobin + Tebuconazole, Copper Oxychloride, Carbendazim, Imidacloprid आदि) and bio-control options in recommendedActions alongside safe cultural, field hygiene, moisture management, and IPM practices, and advise checking the product label or consulting KVK / कृषि विशेषज्ञ before chemical spray.
 
 Authenticated Farmer Context:
 ${contextText || 'No additional farmer context'}

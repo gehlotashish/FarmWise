@@ -13,23 +13,32 @@
 :root {
   --devanagari-font: 'Noto Sans Devanagari', 'Mukta', 'Segoe UI', Arial, sans-serif;
 
+  /* Exact Agri-Tech Palette Tokens */
+  --bg-alabaster: #F7F9F7;
+  --bg-surface: #FFFFFF;
+  --deep-emerald: #1B4332;
+  --sage-mint: #D8F3DC;
+  --terracotta-amber: #E07A22;
+  --terracotta-amber-hover: #C86716;
+  --border-subtle: rgba(27, 67, 50, 0.1);
+
   /* Core Theme Tokens */
-  --primary-green: #237A45;
-  --dark-green: #174D32;
-  --accent-green: #2D9356;
-  --light-green: #EAF5EC;
-  --bg-page: #F6F8F5;
-  --bg-card: #FFFFFF;
+  --primary-green: var(--deep-emerald);
+  --dark-green: var(--deep-emerald);
+  --accent-green: #2D6A4F;
+  --light-green: var(--sage-mint);
+  --bg-page: var(--bg-alabaster);
+  --bg-card: var(--bg-surface);
   --text-primary: #1F2937;
-  --text-secondary: #6B7280;
-  --border-color: #E5EAE5;
+  --text-secondary: #52606D;
+  --border-color: var(--border-subtle);
 
   /* Compatibility Aliases */
-  --accent: var(--primary-green);
-  --accent-hover: var(--dark-green);
-  --accent-bg: var(--light-green);
-  --accent-border: #B7DFC0;
-  --border: var(--border-color);
+  --accent: var(--deep-emerald);
+  --accent-hover: #143326;
+  --accent-bg: var(--sage-mint);
+  --accent-border: rgba(27, 67, 50, 0.18);
+  --border: var(--border-subtle);
 
   /* Status Colors */
   --success: #15803D;

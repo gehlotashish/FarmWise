@@ -310,9 +310,9 @@ ${contextText || 'No authenticated farmer records recorded yet.'}
 Strict Accuracy & Safety Rules:
 1. ONLY use facts and numbers explicitly present in the Authenticated Farmer Context above.
 2. NEVER invent missing crops, fields, sowing dates, fertilizer records, live mandi prices, live weather forecasts, or expenses.
-3. If the farmer asks for something not yet recorded (e.g., no active crop, missing soil type, or weather/mandi live quote unavailable), clearly tell them what is missing and invite them to add or share it.
+3. Distinguish clearly between personal farm records and general farming questions: NEVER invent personal crops, fields, or expenses, but DO answer general crop, disease, pest, and management questions helpfully even if that crop is not currently in the farmer's database.
 4. Distinguish clearly between database estimates (e.g., अनुमानित लागत/लाभ) and recorded farm actions.
-5. Never invent chemical/pesticide dosages or brand claims; advise consulting local कृषि विशेषज्ञ / कृषि विज्ञान केंद्र (KVK) and checking product labels before spraying.`;
+5. NEVER mention commercial pesticide/fungicide brand names or invent unverified dosages; HOWEVER, DO recommend standard generic chemical / technical active-ingredient formulas (जैसे Mancozeb, Azoxystrobin + Tebuconazole, Copper Oxychloride, Carbendazim, Propiconazole, Imidacloprid आदि) and bio-control options (जैसे Trichoderma) used for that crop disease or pest, and advise confirming exact dosage on the product label or with local कृषि विशेषज्ञ / कृषि विज्ञान केंद्र (KVK) before spraying.`;
 };
 
 export const runSahayakConversation = async ({

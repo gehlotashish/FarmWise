@@ -510,7 +510,7 @@ export default function CropDoctor() {
                     setSubmitError("");
                   }}
                 >
-                  {aiProvider === "nvidia" ? "Gemini AI पर बदलें" : "NVIDIA AI पर बदलें"}
+                  {aiProvider === "nvidia" ? "Krishi Pro पर बदलें" : "Krishi Smart पर बदलें"}
                 </button>
               </div>
             )}

@@ -19,6 +19,6 @@ export const saveAiProvider = (provider) => {
 
 export const formatAiProviderLabel = (providerUsed, fallbackUsed = false) => {
   if (!providerUsed) return "";
-  const name = providerUsed === "nvidia" ? "NVIDIA AI" : "Gemini AI";
+  const name = providerUsed === "nvidia" ? "Krishi Smart" : "Krishi Pro";
   return fallbackUsed ? `${name} (ऑटो बैकअप)` : name;
 };

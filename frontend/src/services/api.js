@@ -44,7 +44,6 @@ export const isTokenExpired = () => {
 };
 
 const DEFAULT_TIMEOUT_MS = 35000;
-const OTP_REQUEST_TIMEOUT_MS = 65000;
 const AI_REQUEST_TIMEOUT_MS = 75000;
 
 const inflightGetRequests = new Map();
@@ -55,7 +54,8 @@ export const request = async (path, options = {}) => {
   const method = (options.method || 'GET').toUpperCase();
   const canCoalesce = method === 'GET' && !options.signal && !options.headers;
   const cacheKey = canCoalesce ? `${API_BASE_URL}${path}::${token || ''}` : null;
-  const timeoutMs = Number(options.timeoutMs) || DEFAULT_TIMEOUT_MS;
+  const disableTimeout = Boolean(options.disableTimeout);
+  const timeoutMs = disableTimeout ? 0 : (Number(options.timeoutMs) || DEFAULT_TIMEOUT_MS);
 
   const executeFetch = async () => {
     const headers = {
@@ -77,19 +77,22 @@ export const request = async (path, options = {}) => {
       }
     }
 
-    const timeoutId = setTimeout(() => {
-      timedOut = true;
-      controller.abort();
-    }, timeoutMs);
+    const timeoutId = !disableTimeout && timeoutMs > 0
+      ? setTimeout(() => {
+          timedOut = true;
+          controller.abort();
+        }, timeoutMs)
+      : null;
 
     const fetchOptions = { ...options, headers, signal: controller.signal };
     delete fetchOptions.timeoutMs;
+    delete fetchOptions.disableTimeout;
 
     let response;
     try {
       response = await fetch(`${API_BASE_URL}${path}`, fetchOptions);
     } catch (networkErr) {
-      clearTimeout(timeoutId);
+      if (timeoutId) clearTimeout(timeoutId);
       if (externalSignal) externalSignal.removeEventListener('abort', handleExternalAbort);
 
       if (timedOut || networkErr?.name === 'AbortError') {
@@ -105,7 +108,7 @@ export const request = async (path, options = {}) => {
       throw connectionError;
     }
 
-    clearTimeout(timeoutId);
+    if (timeoutId) clearTimeout(timeoutId);
     if (externalSignal) externalSignal.removeEventListener('abort', handleExternalAbort);
 
     const data = await response.json().catch(() => ({}));
@@ -180,26 +183,24 @@ export const warmupBackend = async () => {
   }
 };
 
-export const requestOTP = (email) => {
-  const normalized = String(email || '').trim().toLowerCase();
-  const key = normalized || 'default';
-  let pending = inflightOtpRequests.get(key);
+const sendCoalescedOtpRequest = (cacheKey, path, payload, logLabel) => {
+  let pending = inflightOtpRequests.get(cacheKey);
   if (!pending) {
     const startedAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
-    console.info('[FarmWise OTP] requestOTP started', { timeoutMs: OTP_REQUEST_TIMEOUT_MS });
-    pending = request('/api/auth/request-otp', {
+    console.info(`[FarmWise OTP] ${logLabel} started (no client short timeout)`);
+    pending = request(path, {
       method: 'POST',
-      body: JSON.stringify({ email: normalized }),
-      timeoutMs: OTP_REQUEST_TIMEOUT_MS,
+      body: JSON.stringify(payload),
+      disableTimeout: true,
     })
       .then((res) => {
         const durationMs = Math.round((typeof performance !== 'undefined' ? performance.now() : Date.now()) - startedAt);
-        console.info('[FarmWise OTP] requestOTP succeeded', { durationMs });
+        console.info(`[FarmWise OTP] ${logLabel} succeeded`, { durationMs });
         return res;
       })
       .catch((err) => {
         const durationMs = Math.round((typeof performance !== 'undefined' ? performance.now() : Date.now()) - startedAt);
-        console.warn('[FarmWise OTP] requestOTP finished with error', {
+        console.warn(`[FarmWise OTP] ${logLabel} finished with error`, {
           durationMs,
           status: err?.status,
           code: err?.code || '',
@@ -209,17 +210,50 @@ export const requestOTP = (email) => {
         throw err;
       })
       .finally(() => {
-        inflightOtpRequests.delete(key);
+        inflightOtpRequests.delete(cacheKey);
       });
-    inflightOtpRequests.set(key, pending);
+    inflightOtpRequests.set(cacheKey, pending);
   }
   return pending;
+};
+
+export const requestOTP = (email) => {
+  const normalized = String(email || '').trim().toLowerCase();
+  return sendCoalescedOtpRequest(
+    `email:${normalized || 'default'}`,
+    '/api/auth/request-otp',
+    { email: normalized },
+    'requestOTP',
+  );
+};
+
+export const requestMobileOTP = (mobile) => {
+  const normalized = String(mobile || '').replace(/[\s()-]/g, '');
+  return sendCoalescedOtpRequest(
+    `mobile:${normalized || 'default'}`,
+    '/api/auth/request-mobile-otp',
+    { mobile: normalized },
+    'requestMobileOTP',
+  );
 };
 
 export const verifyOTP = async (email, otp) => {
   const data = await request('/api/auth/verify-otp', {
     method: 'POST',
     body: JSON.stringify({ email, otp }),
+  });
+  try {
+    localStorage.setItem('farmwise_token', data.token);
+  } catch {
+    // Storage may be unavailable; the caller still receives the response.
+  }
+  return data;
+};
+
+export const verifyMobileOTP = async (mobile, otp) => {
+  const data = await request('/api/auth/verify-mobile-otp', {
+    method: 'POST',
+    body: JSON.stringify({ mobile, otp }),
   });
   try {
     localStorage.setItem('farmwise_token', data.token);

@@ -6,8 +6,8 @@ import "./AiProviderSelector.css";
 
 const FALLBACK_PROVIDERS = [
   { id: "auto", label: "ऑटो", available: true },
-  { id: "gemini", label: "Gemini", available: true },
-  { id: "nvidia", label: "NVIDIA", available: true },
+  { id: "gemini", label: "Krishi Pro", available: true },
+  { id: "nvidia", label: "Krishi Smart", available: true },
 ];
 
 let cachedProviderList = null;
@@ -25,7 +25,7 @@ export default function AiProviderSelector({ value, onChange, compact = false })
         if (Array.isArray(list) && list.length > 0) {
           const normalized = list.map((p) => ({
             ...p,
-            shortLabel: p.id === "auto" ? "ऑटो" : p.id === "gemini" ? "Gemini" : "NVIDIA",
+            shortLabel: p.id === "auto" ? "ऑटो" : p.id === "gemini" ? "Krishi Pro" : "Krishi Smart",
           }));
           cachedProviderList = normalized;
           setProviders(normalized);
@@ -69,7 +69,7 @@ export default function AiProviderSelector({ value, onChange, compact = false })
                 isDisabled
                   ? `${label} सर्वर पर कॉन्फ़िगर नहीं है`
                   : item.id === "auto"
-                    ? "Gemini और NVIDIA के बीच ऑटो-बैकअप"
+                    ? "Krishi Pro और Krishi Smart के बीच ऑटो-बैकअप"
                     : `${label} उपयोग करें`
               }
               onClick={() => handleSelect(item.id)}

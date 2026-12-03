@@ -24,6 +24,9 @@ export const validateRequiredEnv = () => {
   if (!process.env.EMAIL_USER?.trim() || !process.env.EMAIL_APP_PASSWORD?.trim()) {
     console.warn('[Config] Notice: EMAIL_USER / EMAIL_APP_PASSWORD not configured; OTP emails cannot be sent in production.');
   }
+  if (process.env.HTTPSMS_ENABLED === 'true' && (!process.env.HTTPSMS_API_KEY?.trim() || !process.env.HTTPSMS_FROM_NUMBER?.trim())) {
+    console.warn('[Config] Notice: HTTPSMS_ENABLED=true but HTTPSMS_API_KEY or HTTPSMS_FROM_NUMBER is missing; Mobile OTP SMS will return 503.');
+  }
   if (!process.env.MANDI_API_KEY?.trim()) {
     console.warn('[Config] Notice: MANDI_API_KEY not configured; /api/mandi endpoints will return 503 until configured.');
   }

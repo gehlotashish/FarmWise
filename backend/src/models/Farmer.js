@@ -6,16 +6,19 @@ const farmerSchema = new mongoose.Schema({
   name: { type: String, trim: true },
   email: {
     type: String,
-    required: [true, 'Email is required'],
     trim: true,
     lowercase: true,
-    validate: { validator: (value) => emailRegex.test(value), message: 'Invalid email address' },
+    validate: {
+      validator: (value) => !value || emailRegex.test(value),
+      message: 'Invalid email address',
+    },
   },
   emailVerified: { type: Boolean, default: false },
   mobile: {
     type: String,
     trim: true,
   },
+  mobileVerified: { type: Boolean, default: false },
   state: { type: String, trim: true },
   district: { type: String, trim: true },
   village: { type: String, trim: true },
@@ -35,7 +38,14 @@ const farmerSchema = new mongoose.Schema({
   profileCompleted: { type: Boolean, default: false },
 }, { timestamps: true });
 
-farmerSchema.index({ email: 1 }, { unique: true });
+farmerSchema.index(
+  { email: 1 },
+  { name: 'email_unique_partial', unique: true, partialFilterExpression: { email: { $type: 'string' } } },
+);
+farmerSchema.index(
+  { mobile: 1 },
+  { name: 'mobile_unique_partial', unique: true, partialFilterExpression: { mobile: { $type: 'string' } } },
+);
 
 farmerSchema.methods.updateProfileCompletion = function updateProfileCompletion() {
   this.profileCompleted = Boolean(

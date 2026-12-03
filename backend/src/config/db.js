@@ -6,14 +6,16 @@ const connectDB = async () => {
     const connection = await mongoose.connect(process.env.MONGODB_URI);
     if (process.env.NODE_ENV !== 'production') console.log(`MongoDB Connected: ${connection.connection.host}`);
 
-    // Drop stale mobile_1 index (was unique when mobile was mandatory).
-    // Now mobile is optional; keeping this index causes E11000 when creating
-    // farmers with mobile: null. Safe to drop — email index stays intact.
-    try {
-      await mongoose.connection.collection('farmers').dropIndex('mobile_1');
-      console.log('Dropped stale mobile_1 index from farmers collection');
-    } catch (indexError) {
-      // Index may already be absent — ignore.
+    // Drop legacy non-partial unique indexes that cause E11000 when farmers
+    // register using only email or only mobile. Partial unique indexes
+    // (email_unique_partial / mobile_unique_partial) handle uniqueness safely.
+    for (const legacyIndex of ['mobile_1', 'email_1']) {
+      try {
+        await mongoose.connection.collection('farmers').dropIndex(legacyIndex);
+        console.log(`Dropped legacy ${legacyIndex} index from farmers collection`);
+      } catch {
+        // Index may already be absent — ignore.
+      }
     }
 
     return connection;

@@ -76,13 +76,13 @@ export const getAvailableAiProviders = () => {
       },
       {
         id: 'gemini',
-        label: 'Google Gemini',
+        label: 'Krishi Pro',
         available: geminiConfigured,
         model: cfg.geminiModel,
       },
       {
         id: 'nvidia',
-        label: 'NVIDIA AI',
+        label: 'Krishi Smart',
         available: nvidiaConfigured,
         model: cfg.nvidiaModel,
         visionModel: cfg.nvidiaVisionModel,
@@ -316,16 +316,16 @@ const mapGeminiSdkError = (error) => {
   const lower = rawMsg.toLowerCase();
 
   if (error?.name === 'AbortError' || error?.code === 'ETIMEDOUT' || error?.code === 'ESOCKET' || lower.includes('timed out') || lower.includes('timeout')) {
-    return createAiError('Gemini AI से जवाब समय पर नहीं मिला। कृपया पुनः प्रयास करें।', 504, 'GEMINI_TIMEOUT');
+    return createAiError('Krishi Pro से जवाब समय पर नहीं मिला। कृपया पुनः प्रयास करें।', 504, 'GEMINI_TIMEOUT');
   }
   if (status === 401 || status === 403 || lower.includes('api_key_invalid') || lower.includes('api key not valid') || lower.includes('permission_denied') || lower.includes('permission denied')) {
-    return createAiError('Gemini API कुंजी अमान्य है या अनुमति नहीं है। कृपया Render में सही GEMINI_API_KEY जांचें।', 503, 'GEMINI_INVALID_KEY');
+    return createAiError('Krishi Pro सेवा की कुंजी अमान्य है या अनुमति नहीं है। कृपया प्रशासन से संपर्क करें।', 503, 'GEMINI_INVALID_KEY');
   }
   if (status === 429 || lower.includes('resource_exhausted') || lower.includes('quota') || lower.includes('rate limit') || lower.includes('too many requests')) {
     const isQuota = lower.includes('quota') || lower.includes('resource_exhausted');
     return createAiError(
       isQuota
-        ? 'Gemini API की मुफ़्त सीमा (Quota) अभी समाप्त हो गई है। कृपया थोड़ी देर बाद प्रयास करें या NVIDIA AI चुनें।'
+        ? 'Krishi Pro की मुफ़्त सीमा (Quota) अभी समाप्त हो गई है। कृपया थोड़ी देर बाद प्रयास करें या Krishi Smart चुनें।'
         : 'बहुत अधिक AI अनुरोध हो गए हैं। कृपया कुछ सेकंड बाद पुनः प्रयास करें।',
       429,
       isQuota ? 'GEMINI_QUOTA_EXCEEDED' : 'GEMINI_RATE_LIMIT',
@@ -333,27 +333,27 @@ const mapGeminiSdkError = (error) => {
   }
   if (status === 404 || lower.includes('not found') || lower.includes('not supported') || lower.includes('unsupported model') || lower.includes('deprecated')) {
     return createAiError(
-      `चयनित Gemini मॉडल समर्थित या उपलब्ध नहीं है। कृपया GEMINI_MODEL को ${DEFAULT_GEMINI_MODEL} या gemini-3.5-flash-lite पर सेट करें।`,
+      'चयनित Krishi Pro मॉडल समर्थित या उपलब्ध नहीं है। कृपया प्रशासन से संपर्क करें।',
       503,
       'GEMINI_UNSUPPORTED_MODEL',
     );
   }
   if (status === 400 || lower.includes('invalid argument') || lower.includes('unable to process input image')) {
     return createAiError(
-      'Gemini AI इस इनपुट या तस्वीर को प्रोसेस नहीं कर सका। कृपया स्पष्ट जानकारी या दूसरी तस्वीर के साथ पुनः प्रयास करें।',
+      'Krishi Pro इस इनपुट या तस्वीर को प्रोसेस नहीं कर सका। कृपया स्पष्ट जानकारी या दूसरी तस्वीर के साथ पुनः प्रयास करें।',
       400,
       'GEMINI_BAD_REQUEST',
     );
   }
   if (error?.code === 'ECONNRESET' || error?.code === 'ENOTFOUND' || error?.code === 'EAI_AGAIN' || error?.code === 'ECONNREFUSED' || lower.includes('fetch failed') || lower.includes('network') || status >= 500) {
     return createAiError(
-      'Gemini AI सेवा अभी अत्यधिक व्यस्त या उपलब्ध नहीं है। कृपया कुछ देर बाद प्रयास करें या NVIDIA AI चुनें।',
+      'Krishi Pro सेवा अभी अत्यधिक व्यस्त या उपलब्ध नहीं है। कृपया कुछ देर बाद प्रयास करें या Krishi Smart चुनें।',
       status === 503 ? 503 : 502,
       'GEMINI_UNAVAILABLE',
     );
   }
   return createAiError(
-    rawMsg ? `Gemini AI त्रुटि: ${rawMsg}` : 'Gemini AI सेवा में अस्थायी त्रुटि आई। कृपया पुनः प्रयास करें।',
+    rawMsg ? `Krishi Pro त्रुटि: ${rawMsg}` : 'Krishi Pro सेवा में अस्थायी त्रुटि आई। कृपया पुनः प्रयास करें।',
     502,
     'GEMINI_SERVICE_ERROR',
   );
@@ -365,22 +365,22 @@ const mapNvidiaError = (error, status = 0, rawMsg = '') => {
   const lower = msg.toLowerCase();
 
   if (error?.name === 'AbortError' || lower.includes('timed out') || lower.includes('timeout')) {
-    return createAiError('NVIDIA AI से जवाब समय पर नहीं मिला। कृपया पुनः प्रयास करें।', 504, 'NVIDIA_TIMEOUT');
+    return createAiError('Krishi Smart से जवाब समय पर नहीं मिला। कृपया पुनः प्रयास करें।', 504, 'NVIDIA_TIMEOUT');
   }
   if (status === 401 || status === 403 || lower.includes('unauthorized') || lower.includes('invalid api key')) {
-    return createAiError('NVIDIA API कुंजी अमान्य है या अनुमति नहीं है। कृपया Render में NVIDIA_API_KEY जांचें।', 503, 'NVIDIA_INVALID_KEY');
+    return createAiError('Krishi Smart सेवा की कुंजी अमान्य है या अनुमति नहीं है। कृपया प्रशासन से संपर्क करें।', 503, 'NVIDIA_INVALID_KEY');
   }
   if (status === 429 || lower.includes('rate limit') || lower.includes('too many requests') || lower.includes('quota')) {
-    return createAiError('NVIDIA AI की अनुरोध सीमा पूरी हो गई है। कृपया कुछ सेकंड बाद प्रयास करें या Gemini AI चुनें।', 429, 'NVIDIA_RATE_LIMIT');
+    return createAiError('Krishi Smart की अनुरोध सीमा पूरी हो गई है। कृपया कुछ सेकंड बाद प्रयास करें या Krishi Pro चुनें।', 429, 'NVIDIA_RATE_LIMIT');
   }
   if (status === 404 || lower.includes('not found') || lower.includes('model')) {
-    return createAiError('चयनित NVIDIA मॉडल उपलब्ध नहीं है। कृपया NVIDIA_MODEL / NVIDIA_VISION_MODEL जांचें।', 503, 'NVIDIA_UNSUPPORTED_MODEL');
+    return createAiError('चयनित Krishi Smart मॉडल उपलब्ध नहीं है। कृपया प्रशासन से संपर्क करें।', 503, 'NVIDIA_UNSUPPORTED_MODEL');
   }
   if (status === 400) {
-    return createAiError('NVIDIA AI इस अनुरोध या तस्वीर को प्रोसेस नहीं कर सका। कृपया अन्य इनपुट या Gemini AI से प्रयास करें।', 400, 'NVIDIA_BAD_REQUEST');
+    return createAiError('Krishi Smart इस अनुरोध या तस्वीर को प्रोसेस नहीं कर सका। कृपया अन्य इनपुट या Krishi Pro से प्रयास करें।', 400, 'NVIDIA_BAD_REQUEST');
   }
   return createAiError(
-    'NVIDIA AI सेवा अभी उपलब्ध नहीं है। कृपया कुछ देर बाद पुनः प्रयास करें।',
+    'Krishi Smart सेवा अभी उपलब्ध नहीं है। कृपया कुछ देर बाद पुनः प्रयास करें।',
     status === 503 ? 503 : 502,
     'NVIDIA_UNAVAILABLE',
   );
@@ -717,15 +717,16 @@ export const callGeminiChat = async (message, conversationContext = [], farmerCo
 Language and style:
 - Answer in simple Hindi by default. You understand Hindi, Hinglish, and English.
 - Keep advice concise and practical. Use Markdown headings, **bold**, bullet points, or tables cleanly.
-- Include fertilizer or water scheduling guidance with accurate Indian units only when verified. Never invent chemical dosages.
+- Include fertilizer, irrigation, or crop disease/pest guidance. Never mention commercial pesticide/fungicide brand names or invent unverified dosages, but DO provide standard generic active-ingredient / technical chemical formulas (जैसे Mancozeb, Azoxystrobin + Tebuconazole, Copper Oxychloride, Carbendazim आदि) and bio-control options for diseases/pests.
+- Answer general agricultural and disease questions helpfully even if the crop is not yet saved in the farmer's database.
 
 Farmer context (verified from database):
 ${farmerContext || 'No farmer context available'}
 
 Safety and accuracy rules:
-- Use only verified farmer details from context above; if key context is missing, ask clearly instead of inventing it.
+- Use only verified farmer details from context above when referring to the farmer's own fields/crops; never invent personal farm records.
 - Never invent live weather forecasts or live mandi prices.
-- Prioritize farmer safety and advise consulting local कृषि विशेषज्ञ / कृषि विज्ञान केंद्र (KVK) before chemical sprays.`;
+- Prioritize farmer safety and advise confirming exact dosage on the product label or with local कृषि विशेषज्ञ / कृषि विज्ञान केंद्र (KVK) before chemical sprays.`;
 
   const result = await callLLMCompletion({
     systemPrompt,

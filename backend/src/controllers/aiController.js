@@ -24,22 +24,22 @@ const mapError = (error) => {
   const msg = (error?.message || '').toLowerCase();
 
   if (msg.includes('gemini_api_key') || msg.includes('not configured') || msg.includes('api_key_invalid') || msg.includes('api key not valid') || msg.includes('unauthorized') || msg.includes('forbidden')) {
-    return { status: 503, message: 'Gemini AI सेवा कॉन्फ़िगरेशन में त्रुटि है। कृपया प्रशासन से संपर्क करें।' };
+    return { status: 503, message: 'Krishi AI सेवा कॉन्फ़िगरेशन में त्रुटि है। कृपया प्रशासन से संपर्क करें।' };
   }
   if (msg.includes('unavailable') || msg.includes('econnreset') || msg.includes('econnrefused') || msg.includes('enotfound') || msg.includes('getaddrinfo')) {
-    return { status: 502, message: 'Gemini AI सेवा अभी उपलब्ध नहीं है। कृपया कुछ देर बाद पुनः प्रयास करें।' };
+    return { status: 502, message: 'Krishi AI सेवा अभी उपलब्ध नहीं है। कृपया कुछ देर बाद पुनः प्रयास करें।' };
   }
   if (msg.includes('timeout') || msg.includes('esocket') || msg.includes('timed out')) {
-    return { status: 504, message: 'Gemini AI से जवाब समय पर नहीं मिला। कृपया पुनः प्रयास करें।' };
+    return { status: 504, message: 'Krishi AI से जवाब समय पर नहीं मिला। कृपया पुनः प्रयास करें।' };
   }
   if (msg.includes('429') || msg.includes('quota') || msg.includes('resource_exhausted') || msg.includes('rate limit') || msg.includes('too many requests')) {
     return { status: 429, message: 'बहुत अधिक अनुरोध या कोटा सीमा पूरी हो गई है। कृपया कुछ देर बाद पुनः प्रयास करें।' };
   }
   if (msg.includes('404') || msg.includes('not found') || msg.includes('model') || msg.includes('unsupported')) {
-    return { status: 503, message: 'चयनित Gemini मॉडल उपलब्ध नहीं है। कृपया प्रशासन से संपर्क करें।' };
+    return { status: 503, message: 'चयनित Krishi AI मॉडल उपलब्ध नहीं है। कृपया प्रशासन से संपर्क करें।' };
   }
   if (msg.includes('empty')) {
-    return { status: 502, message: 'Gemini AI से खाली जवाब मिला। कृपया पुनः प्रयास करें।' };
+    return { status: 502, message: 'Krishi AI से खाली जवाब मिला। कृपया पुनः प्रयास करें।' };
   }
   if (msg.includes('failed to parse') || msg.includes('parse')) {
     return { status: 502, message: 'AI से अमान्य जवाब मिला। कृपया पुनः प्रयास करें।' };
@@ -61,7 +61,7 @@ const handleAiControllerError = (res, error, label = 'AI error') => {
     });
   }
   console.error(`${label}:`, error?.message);
-  return res.status(503).json({ success: false, message: 'Gemini AI सेवा में अस्थायी त्रुटि है। कृपया कुछ देर बाद पुनः प्रयास करें।' });
+  return res.status(503).json({ success: false, message: 'Krishi AI सेवा में अस्थायी त्रुटि है। कृपया कुछ देर बाद पुनः प्रयास करें।' });
 };
 
 export const getAiProvidersController = (req, res) => {

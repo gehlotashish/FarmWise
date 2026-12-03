@@ -139,16 +139,31 @@
 }
 
 .fw-voice-close-btn {
-  width: 28px;
-  height: 28px;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  line-height: 1;
   border-radius: 8px;
   border: none;
-  background: rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.18);
   color: #ffffff;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  flex-shrink: 0;
   cursor: pointer;
+}
+
+.fw-voice-close-btn:hover {
+  background: rgba(255, 255, 255, 0.28);
+}
+
+.fw-voice-close-btn svg,
+.fw-voice-text-form button svg,
+.fw-voice-fab svg {
+  display: block;
+  flex-shrink: 0;
+  stroke: currentColor;
 }
 
 .fw-voice-popup-body {
@@ -374,8 +389,10 @@
 }
 
 .fw-voice-text-form button {
-  width: 34px;
-  height: 34px;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  line-height: 1;
   border-radius: 999px;
   border: none;
   background: #237a45;

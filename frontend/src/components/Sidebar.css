@@ -5,12 +5,12 @@
 
 :root {
   --sidebar-width: 240px;
-  --sidebar-bg: linear-gradient(180deg, #174D32 0%, #14422B 65%, #1B5A38 100%);
-  --sidebar-border: rgba(255, 255, 255, 0.08);
-  --sidebar-active: linear-gradient(90deg, #2D9356 0%, #237A45 100%);
-  --sidebar-hover: rgba(255, 255, 255, 0.08);
-  --sidebar-text: #EAF5EC;
-  --sidebar-muted: #B8D4BE;
+  --sidebar-bg: var(--deep-emerald, #1B4332);
+  --sidebar-border: rgba(255, 255, 255, 0.1);
+  --sidebar-active: var(--sage-mint, #D8F3DC);
+  --sidebar-hover: rgba(255, 255, 255, 0.1);
+  --sidebar-text: rgba(255, 255, 255, 0.92);
+  --sidebar-muted: rgba(255, 255, 255, 0.72);
 }
 
 .sidebar {
@@ -124,7 +124,7 @@
   font-size: 15px;
   font-weight: 500;
   color: var(--sidebar-text);
-  transition: background 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease;
+  transition: all 0.2s ease;
   text-decoration: none;
   position: relative;
 }
@@ -152,9 +152,9 @@
 .sidebar nav a.active,
 .sidebar-bottom a.active {
   background: var(--sidebar-active);
-  color: #ffffff;
-  font-weight: 600;
-  box-shadow: 0 6px 16px rgba(10, 44, 24, 0.28);
+  color: var(--deep-emerald, #1B4332);
+  font-weight: 700;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.14);
 }
 
 .sidebar nav a.active svg,

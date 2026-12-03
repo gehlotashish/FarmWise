@@ -26,6 +26,12 @@ services:
         sync: false
       - key: EMAIL_APP_PASSWORD
         sync: false
+      - key: HTTPSMS_ENABLED
+        value: "true"
+      - key: HTTPSMS_API_KEY
+        sync: false
+      - key: HTTPSMS_FROM_NUMBER
+        sync: false
       - key: MANDI_API_KEY
         sync: false
       - key: MANDI_API_BASE_URL

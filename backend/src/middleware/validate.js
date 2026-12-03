@@ -29,6 +29,18 @@ export const validateEmail = [
 ];
 
 /**
+ * Validation chain: Indian mobile number with optional +91 prefix.
+ */
+export const validateMobile = [
+  body('mobile')
+    .notEmpty().withMessage('Mobile number is required')
+    .trim()
+    .customSanitizer((value) => String(value || '').replace(/[\s()-]/g, ''))
+    .matches(/^(\+?91|0)?[6-9]\d{9}$/)
+    .withMessage('Please enter a valid 10-digit Indian mobile number (+91)'),
+];
+
+/**
  * Validation chain: OTP code (6 digits).
  */
 export const validateOtp = [
