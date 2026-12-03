@@ -224,7 +224,13 @@ export const createAuthRouter = ({
     }
   });
 
-  authRouter.post('/verify-otp', otpVerifyLimiter, validateEmail, validateOtp, handleValidationErrors, async (req, res) => {
+  const isDatabaseError = (error) => (
+    error?.name === 'MongooseError'
+    || error?.name?.startsWith('Mongo')
+    || error?.message?.includes('buffering timed out')
+  );
+
+  authRouter.post('/verify-otp', otpVerifyLimiter, validateEmail, validateOtp, handleValidationErrors, async (req, res, next) => {
     try {
       const email = await verifyOTPForEmail(req.body.email, req.body.otp);
       let farmer = await farmerModel.findOne({ email });
@@ -243,6 +249,7 @@ export const createAuthRouter = ({
       const payload = await buildVerifyAuthResponse(farmer, { emailVerified: true });
       return res.json(payload);
     } catch (error) {
+      if (isDatabaseError(error)) return next(error);
       return res.status(401).json({ success: false, message: error.message });
     }
   });
@@ -363,7 +370,7 @@ export const createAuthRouter = ({
     }
   });
 
-  authRouter.post('/verify-mobile-otp', otpVerifyLimiter, validateMobile, validateOtp, handleValidationErrors, async (req, res) => {
+  authRouter.post('/verify-mobile-otp', otpVerifyLimiter, validateMobile, validateOtp, handleValidationErrors, async (req, res, next) => {
     try {
       const { tenDigit, e164 } = await verifyOTPForMobile(req.body.mobile, req.body.otp);
       let farmer = await farmerModel.findOne({ mobile: { $in: [tenDigit, e164] } });
@@ -385,6 +392,7 @@ export const createAuthRouter = ({
       const payload = await buildVerifyAuthResponse(farmer, { mobileVerified: true });
       return res.json(payload);
     } catch (error) {
+      if (isDatabaseError(error)) return next(error);
       return res.status(401).json({ success: false, message: error.message });
     }
   });

@@ -2,6 +2,7 @@ import express from 'express';
 import cors from 'cors';
 import dotenv from 'dotenv';
 import mongoose from 'mongoose';
+import connectDB from './config/db.js';
 import { generalLimiter } from './middleware/rateLimit.js';
 import authRoutes from './routes/authRoutes.js';
 import farmerRoutes from './routes/farmerRoutes.js';
@@ -57,13 +58,40 @@ app.use(
   })
 );
 
-app.get('/api/health', (req, res) => res.json({
-  success: true,
-  message: 'FarmWise API is running',
-  database: mongoose.connection.readyState === 1 ? 'connected' : 'disconnected',
-}));
+app.get('/api/health', async (req, res) => {
+  try {
+    await connectDB();
+    return res.json({
+      success: true,
+      message: 'FarmWise API is running',
+      database: mongoose.connection.readyState === 1 ? 'connected' : 'disconnected',
+    });
+  } catch (error) {
+    console.error('[Health] Database check failed:', error?.message || error);
+    return res.status(503).json({
+      success: false,
+      message: 'FarmWise API is running, but database connection failed',
+      database: 'disconnected',
+    });
+  }
+});
 
 app.use(generalLimiter);
+
+// Ensure MongoDB connection is established before any API route runs (essential for Vercel serverless)
+app.use('/api', async (req, res, next) => {
+  try {
+    await connectDB();
+    return next();
+  } catch (error) {
+    console.error('[DB] Request aborted because database connection failed:', error?.message || error);
+    return res.status(503).json({
+      success: false,
+      code: 'DATABASE_UNAVAILABLE',
+      message: 'Database connection unavailable. Please try again shortly.',
+    });
+  }
+});
 app.use('/api/auth', authRoutes);
 app.use('/api/farmer', farmerRoutes);
 app.use('/api/fields', fieldRoutes);
@@ -100,6 +128,18 @@ app.use((err, req, res, _next) => {
   }
   if (err?.code === 11000) {
     return res.status(409).json({ success: false, message: 'Duplicate record conflict' });
+  }
+  if (
+    err?.name === 'MongooseError'
+    || err?.name === 'MongoNetworkError'
+    || err?.name === 'MongoServerSelectionError'
+    || err?.message?.includes('buffering timed out')
+  ) {
+    return res.status(503).json({
+      success: false,
+      code: 'DATABASE_UNAVAILABLE',
+      message: 'Database connection unavailable. Please try again shortly.',
+    });
   }
   console.error('[Server] Unhandled error:', err?.message || err);
   return res.status(err?.status || 500).json({
