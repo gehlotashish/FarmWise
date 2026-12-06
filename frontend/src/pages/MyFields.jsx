@@ -425,8 +425,9 @@ function MyFields() {
               <input
                 id="field-area"
                 type="number"
+                inputMode="decimal"
                 min="0.01"
-                step="0.1"
+                step="any"
                 placeholder="जैसे: 4.0"
                 value={formData.area}
                 onChange={(e) => setFormData((prev) => ({ ...prev, area: e.target.value }))}

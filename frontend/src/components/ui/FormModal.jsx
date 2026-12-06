@@ -34,6 +34,7 @@ function FormModal({
     >
       <form
         className="fw-modal"
+        noValidate
         onClick={(e) => e.stopPropagation()}
         onSubmit={(e) => {
           e.preventDefault();

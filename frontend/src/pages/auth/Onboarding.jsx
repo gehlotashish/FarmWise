@@ -994,8 +994,9 @@ function Onboarding() {
                   <input
                     id="ob-land-area"
                     type="number"
+                    inputMode="decimal"
                     min="0.01"
-                    step="0.1"
+                    step="any"
                     className="ob-input"
                     placeholder="जैसे: 10"
                     value={landArea}
@@ -1070,8 +1071,9 @@ function Onboarding() {
                         <input
                           id={`ob-fa-${f.localKey}`}
                           type="number"
+                          inputMode="decimal"
                           min="0.01"
-                          step="0.1"
+                          step="any"
                           className="ob-input"
                           placeholder="जैसे: 4"
                           value={f.area}
@@ -1262,8 +1264,9 @@ function Onboarding() {
                   <input
                     id="ob-crop-area"
                     type="number"
+                    inputMode="decimal"
                     min="0.01"
-                    step="0.1"
+                    step="any"
                     className="ob-input"
                     placeholder="जैसे: 2.5"
                     value={cropArea}
@@ -1344,8 +1347,9 @@ function Onboarding() {
                   <input
                     id="ob-sow-area"
                     type="number"
+                    inputMode="decimal"
                     min="0.01"
-                    step="0.1"
+                    step="any"
                     className="ob-input"
                     value={cropArea}
                     onChange={(e) => { setCropArea(e.target.value); setStepError(""); }}

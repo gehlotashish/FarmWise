@@ -617,8 +617,9 @@ function Settings() {
               <input
                 id="sf-area"
                 type="number"
+                inputMode="decimal"
                 min="0.01"
-                step="0.1"
+                step="any"
                 value={fieldForm.area}
                 onChange={(e) => setFieldForm((p) => ({ ...p, area: e.target.value }))}
               />

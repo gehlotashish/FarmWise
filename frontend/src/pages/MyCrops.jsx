@@ -583,8 +583,9 @@ function MyCrops() {
               <input
                 id="crop-area"
                 type="number"
+                inputMode="decimal"
                 min="0.01"
-                step="0.1"
+                step="any"
                 placeholder="जैसे: 2.5"
                 value={formData.area}
                 onChange={(e) => setFormData((prev) => ({ ...prev, area: e.target.value }))}
