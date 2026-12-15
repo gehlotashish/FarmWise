@@ -259,9 +259,10 @@ describe('Mandi Reliability, MongoDB Snapshot Cache & CEDA Failover Tests', () =
     assert.equal(res.body.data[0].modalPrice, 4400);
   });
 
-  it('fetches state-wide Madhya Pradesh CEDA prices in parallel using 365-day lookback without timing out', async () => {
+  it('fetches state-wide Madhya Pradesh CEDA prices sequentially using 365-day lookback and retries once on 429', async () => {
     process.env.CEDA_API_KEY = 'ceda-test-key';
     const seenBodies = [];
+    let pricesCalls = 0;
 
     setMandiFetchForTests(async (url, opts) => {
       if (String(url).includes('api.data.gov.in')) {
@@ -300,6 +301,15 @@ describe('Mandi Reliability, MongoDB Snapshot Cache & CEDA Failover Tests', () =
         };
       }
       if (String(url).endsWith('/agmarknet/prices')) {
+        pricesCalls += 1;
+        if (pricesCalls === 1) {
+          return {
+            ok: false,
+            status: 429,
+            headers: { get: () => '0.05' },
+            json: async () => ({}),
+          };
+        }
         const body = JSON.parse(opts.body);
         seenBodies.push(body);
         return {
@@ -314,20 +324,11 @@ describe('Mandi Reliability, MongoDB Snapshot Cache & CEDA Failover Tests', () =
                 census_state_id: 23,
                 census_district_id: 439,
                 market_id: 999,
-                min_price: 2500,
-                max_price: 2800,
-                modal_price: 2650,
+                min_price: 4100,
+                max_price: 4400,
+                modal_price: 4250,
               }],
             },
-          }),
-        };
-      }
-      if (String(url).endsWith('/agmarknet/markets')) {
-        return {
-          ok: true,
-          status: 200,
-          json: async () => ({
-            output: { type: 'success', data: [{ market_id: 999, market_name: 'Indore APMC' }] },
           }),
         };
       }
@@ -337,8 +338,10 @@ describe('Mandi Reliability, MongoDB Snapshot Cache & CEDA Failover Tests', () =
     const res = await request.get('/api/mandi/prices?state=Madhya%20Pradesh');
     assert.equal(res.status, 200);
     assert.equal(res.body.meta.source, 'CEDA Ashoka (Agmarknet)');
-    assert.equal(res.body.data.length, 2);
-    assert.equal(seenBodies.length, 2);
+    assert.equal(res.body.data.length, 1);
+    assert.equal(res.body.data[0].crop, 'Soyabean');
+    assert.equal(pricesCalls, 2);
+    assert.equal(seenBodies.length, 1);
     const diffDays = (new Date(seenBodies[0].to_date) - new Date(seenBodies[0].from_date)) / 86400000;
     assert.ok(diffDays >= 360);
   });
