@@ -8,7 +8,7 @@ import Settings from '../models/Settings.js';
 import {
   DEFAULT_EXPENSES,
   alignExpensesToCostPerAcre,
-  convertAreaToAcres,
+  convertAreaFromAcres,
 } from '../controllers/expenseController.js';
 import { callLLMCompletion } from './aiService.js';
 
@@ -16,6 +16,19 @@ const UNIT_LABELS_HI = {
   acre: 'एकड़',
   bigha: 'बीघा',
   hectare: 'हेक्टेयर',
+};
+
+const roundArea = (value) => Math.round((Number(value) || 0) * 100) / 100;
+
+const formatAreaForContext = (acres, landUnit) => {
+  const safeAcres = Number(acres || 0);
+  const unitLabel = UNIT_LABELS_HI[landUnit] || 'एकड़';
+  const converted = convertAreaFromAcres(safeAcres, landUnit);
+  const displayValue = roundArea(converted ?? safeAcres);
+  if (landUnit === 'acre') {
+    return `${displayValue} ${unitLabel}`;
+  }
+  return `${displayValue} ${unitLabel} (${roundArea(safeAcres)} एकड़)`;
 };
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -111,8 +124,8 @@ export const buildFarmerContext = async (farmerId, { weatherContext = null } = {
     CompletedTask.find({ farmerId }).sort({ completedAt: -1 }).limit(100).lean(),
   ]);
 
-  const landUnit = farmer.landUnit || settings?.preferences?.areaUnit || 'acre';
-  const unitLabel = UNIT_LABELS_HI[landUnit] || 'एकड़';
+  const rawUnit = settings?.preferences?.areaUnit || farmer.landUnit || 'acre';
+  const landUnit = UNIT_LABELS_HI[rawUnit] ? rawUnit : 'acre';
 
   const configByName = new Map(cropConfigs.map((c) => [c.cropName, c]));
   const taskConfigByName = new Map(taskConfigs.map((t) => [t.cropName, t]));
@@ -126,19 +139,20 @@ export const buildFarmerContext = async (farmerId, { weatherContext = null } = {
     lines.push(`स्थान: ${locParts.join(', ')}`);
   }
 
-  const fieldsAreaSum = fields.reduce((sum, f) => sum + (Number(f.area) || 0), 0);
-  const totalLand = fieldsAreaSum > 0 ? fieldsAreaSum : Number(farmer.landArea || 0);
-  const totalAcres = convertAreaToAcres(totalLand, landUnit) ?? totalLand;
+  // Farmer.landArea, Field.area, and Crop.area are always persisted in acres in MongoDB
+  const fieldsAreaSumAcres = fields.reduce((sum, f) => sum + (Number(f.area) || 0), 0);
+  const totalAcres = fieldsAreaSumAcres > 0 ? fieldsAreaSumAcres : Number(farmer.landArea || 0);
+  const totalInPreferredUnit = roundArea(convertAreaFromAcres(totalAcres, landUnit) ?? totalAcres);
 
-  if (totalLand > 0) {
-    lines.push(`कुल दर्ज कृषि भूमि: ${totalLand} ${unitLabel} (${Math.round(totalAcres * 100) / 100} एकड़)`);
+  if (totalAcres > 0) {
+    lines.push(`कुल दर्ज कृषि भूमि: ${formatAreaForContext(totalAcres, landUnit)}`);
   } else {
     lines.push('कुल दर्ज कृषि भूमि: अभी दर्ज नहीं है');
   }
 
   if (fields.length > 0) {
     const fieldSummaries = fields.map((f) => {
-      const attrs = [`${f.area} ${unitLabel}`];
+      const attrs = [formatAreaForContext(Number(f.area || 0), landUnit)];
       if (f.soilType) attrs.push(`मिट्टी: ${f.soilType}`);
       if (f.irrigationSource) attrs.push(`सिंचाई: ${f.irrigationSource}`);
       return `${f.name} (${attrs.join(', ')})`;
@@ -165,9 +179,9 @@ export const buildFarmerContext = async (farmerId, { weatherContext = null } = {
       const cfg = configByName.get(crop.crop);
       const stage = resolveCurrentStage(cfg?.stages, ageDays);
       const fieldName = crop.fieldId?.name || 'खेत अज्ञात';
-      const areaInAcres = convertAreaToAcres(Number(crop.area || 0), landUnit) ?? Number(crop.area || 0);
+      const areaInAcres = Number(crop.area || 0);
 
-      let cropLine = `- ${crop.crop} | खेत: ${fieldName} | क्षेत्रफल: ${crop.area} ${unitLabel} | बुवाई: ${formatDateHi(crop.sowingDate)}`;
+      let cropLine = `- ${crop.crop} | खेत: ${fieldName} | क्षेत्रफल: ${formatAreaForContext(areaInAcres, landUnit)} | बुवाई: ${formatDateHi(crop.sowingDate)}`;
       if (ageDays !== null) {
         cropLine += ` | आयु: ${ageDays} दिन`;
       }
@@ -275,7 +289,8 @@ export const buildFarmerContext = async (farmerId, { weatherContext = null } = {
     contextText: lines.join('\n'),
     summary: {
       farmerName: farmer.name || '',
-      landArea: totalLand,
+      landArea: totalInPreferredUnit,
+      landAreaAcres: roundArea(totalAcres),
       landUnit,
       fieldsCount: fields.length,
       activeCropsCount: activeCrops.length,

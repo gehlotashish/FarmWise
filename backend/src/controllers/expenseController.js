@@ -239,6 +239,14 @@ export const convertAreaToAcres = (area, areaUnit = 'acre') => {
   return area * factor;
 };
 
+export const convertAreaFromAcres = (acres, areaUnit = 'acre') => {
+  const num = Number(acres);
+  if (!Number.isFinite(num)) return null;
+  const factor = AREA_TO_ACRE[areaUnit];
+  if (!factor) return null;
+  return num / factor;
+};
+
 export const calculateProfitPlan = async (req, res) => {
   try {
     const {

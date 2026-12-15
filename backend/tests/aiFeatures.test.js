@@ -19,8 +19,9 @@ import CropConfig from '../src/models/CropConfig.js';
 import TaskConfig from '../src/models/TaskConfig.js';
 import CropDiagnosis from '../src/models/CropDiagnosis.js';
 import CompletedTask from '../src/models/CompletedTask.js';
+import Settings from '../src/models/Settings.js';
 import { validateDiagnosisImage, normalizeDiagnosisResult } from '../src/services/cropDoctorService.js';
-import { formatTextForSpeech } from '../src/services/voiceAssistantService.js';
+import { buildFarmerContext, formatTextForSpeech } from '../src/services/voiceAssistantService.js';
 import {
   clearAiCache,
   setGeminiClientFactoryForTests,
@@ -61,6 +62,7 @@ describe('AI Crop Doctor & Voice Assistant Integration Tests (Gemini)', () => {
       TaskConfig.deleteMany({}),
       CropDiagnosis.deleteMany({}),
       CompletedTask.deleteMany({}),
+      Settings.deleteMany({}),
     ]);
 
     lastGeminiParams = null;
@@ -397,6 +399,82 @@ describe('AI Crop Doctor & Voice Assistant Integration Tests (Gemini)', () => {
         if (prevNvidiaKey === undefined) delete process.env.NVIDIA_API_KEY;
         else process.env.NVIDIA_API_KEY = prevNvidiaKey;
       }
+    });
+
+    it('converts stored acre values back to bigha/hectare accurately in AI context without double-conversion', async () => {
+      // 20 bigha = 12.5 acres stored in MongoDB (1 acre = 1.6 bigha)
+      const farmer = await Farmer.create({
+        email: 'bigha@farm.in',
+        emailVerified: true,
+        name: 'हरिशंकर',
+        state: 'मध्य प्रदेश',
+        district: 'उज्जैन',
+        village: 'बड़नगर',
+        landArea: 12.5,
+        landUnit: 'bigha',
+        numberOfFields: 1,
+        profileCompleted: true,
+      });
+      const token = jwt.sign({ id: String(farmer._id), email: farmer.email }, process.env.JWT_SECRET, { expiresIn: '1h' });
+
+      const field = await Field.create({
+        farmerId: farmer._id,
+        name: 'बड़ा खेत',
+        area: 12.5,
+        soilType: 'काली मिट्टी',
+        irrigationSource: 'ट्यूबवेल',
+      });
+      await Crop.create({
+        farmerId: farmer._id,
+        fieldId: field._id,
+        crop: 'गेहूँ',
+        area: 12.5,
+        sowingDate: new Date(Date.now() - 15 * 86400000),
+        status: 'active',
+      });
+      await CropConfig.create({
+        cropName: 'गेहूँ',
+        duration: { min: 110, max: 130, average: 120 },
+        costPerAcre: 18000,
+        yieldPerAcre: 20,
+        pricePerQuintal: 2400,
+        stages: [{ name: 'अंकुरण', startDay: 0, endDay: 20 }],
+      });
+
+      const chatRes = await request
+        .post('/api/ai/sahayak/chat')
+        .set('Authorization', `Bearer ${token}`)
+        .send({ message: 'मेरे पास कुल कितनी जमीन है?' });
+
+      assert.equal(chatRes.status, 200);
+      assert.equal(chatRes.body.farmerSummary.landArea, 20);
+      assert.equal(chatRes.body.farmerSummary.landAreaAcres, 12.5);
+      assert.equal(chatRes.body.farmerSummary.landUnit, 'bigha');
+      // 12.5 acres * 18000 costPerAcre = 225000; 12.5 * 20 * 2400 = 600000; profit = 375000
+      assert.equal(chatRes.body.farmerSummary.estimatedTotalCost, 225000);
+      assert.equal(chatRes.body.farmerSummary.estimatedTotalProfit, 375000);
+
+      const sysPrompt = lastGeminiParams.config.systemInstruction;
+      assert.match(sysPrompt, /कुल दर्ज कृषि भूमि: 20 बीघा \(12\.5 एकड़\)/);
+      assert.match(sysPrompt, /बड़ा खेत \(20 बीघा \(12\.5 एकड़\)/);
+      assert.match(sysPrompt, /क्षेत्रफल: 20 बीघा \(12\.5 एकड़\)/);
+      assert.doesNotMatch(sysPrompt, /12\.5 बीघा/);
+      assert.doesNotMatch(sysPrompt, /7\.81 एकड़/);
+
+      // Switching preference to hectare in Settings updates AI context & syncs Farmer.landUnit
+      await request
+        .put('/api/settings/preferences')
+        .set('Authorization', `Bearer ${token}`)
+        .send({ preferences: { areaUnit: 'hectare' } })
+        .expect(200);
+
+      const updatedFarmer = await Farmer.findById(farmer._id).lean();
+      assert.equal(updatedFarmer.landUnit, 'hectare');
+
+      const { contextText, summary } = await buildFarmerContext(String(farmer._id));
+      assert.equal(summary.landUnit, 'hectare');
+      assert.equal(summary.landArea, 5.06); // 12.5 / 2.4710538 = 5.05857 -> 5.06
+      assert.match(contextText, /5\.06 हेक्टेयर \(12\.5 एकड़\)/);
     });
   });
 });

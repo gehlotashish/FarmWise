@@ -1,4 +1,5 @@
 import Settings from '../models/Settings.js';
+import Farmer from '../models/Farmer.js';
 import mongoose from 'mongoose';
 
 const ownerId = (req) => req.user?.id;
@@ -159,6 +160,10 @@ export const updatePreferences = async (req, res) => {
       { $set: setPaths },
       { returnDocument: 'after', runValidators: true }
     );
+
+    if (filtered.areaUnit) {
+      await Farmer.findByIdAndUpdate(farmerId, { $set: { landUnit: filtered.areaUnit } }).catch(() => {});
+    }
 
     return res.json({ success: true, data: settings });
   } catch (error) {
