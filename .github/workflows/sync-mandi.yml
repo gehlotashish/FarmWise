@@ -1,0 +1,35 @@
+name: Sync Mandi Prices (MP & Indore)
+
+on:
+  schedule:
+    # Twice daily: 05:30 UTC (11:00 AM IST) and 10:30 UTC (04:00 PM IST)
+    - cron: '30 5,10 * * *'
+  workflow_dispatch:
+
+jobs:
+  sync-mandi:
+    name: Sync MP & Indore Mandi Snapshots to MongoDB
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ./backend
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run Mandi snapshot sync
+        env:
+          MONGODB_URI: ${{ secrets.MONGODB_URI }}
+          MANDI_API_KEY: ${{ secrets.MANDI_API_KEY }}
+          CEDA_API_KEY: ${{ secrets.CEDA_API_KEY }}
+        run: node scripts/sync-mandi.mjs

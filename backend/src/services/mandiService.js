@@ -1,26 +1,107 @@
 // Mandi price service for FarmWise
-// Fetches live mandi prices from data.gov.in (Ministry of Agriculture and Farmers Welfare / Agmarknet)
-// Dataset: "Current Daily Price of Various Commodities from Various Markets (Mandi)"
-// Endpoint: https://api.data.gov.in/resource/9ef84268-d588-465a-a308-a864a43d0070
-// Authentication: api-key query parameter (free, from data.gov.in account dashboard)
+// Supports:
+//   1. data.gov.in (Ministry of Agriculture and Farmers Welfare / Agmarknet)
+//   2. Optional CEDA Ashoka Agmarknet API (when CEDA_API_KEY is configured)
+//   3. MongoDB persistent snapshot cache (MandiSnapshot) + stale-while-revalidate fallback
+//      so Vercel serverless never stalls past 10s or throws 502 on upstream hiccups.
 
+import mongoose from 'mongoose';
+import MandiSnapshot from '../models/MandiSnapshot.js';
 import { mandiCacheStore } from './redisCacheStore.js';
 
 const MANDI_API_BASE_URL =
   process.env.MANDI_API_BASE_URL ||
   'https://api.data.gov.in/resource/9ef84268-d588-465a-a308-a864a43d0070';
-const MANDI_REQUEST_TIMEOUT_MS = 15000;
-const MANDI_CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes
+const CEDA_API_BASE_URL = (process.env.CEDA_API_BASE_URL || 'https://api.ceda.ashoka.edu.in/v1').replace(/\/+$/, '');
+const MANDI_REQUEST_TIMEOUT_MS = Number(process.env.MANDI_TIMEOUT_MS) || 6500;
+const MANDI_CACHE_TTL_MS = 30 * 60 * 1000; // 30 minutes fresh TTL
+const MANDI_STALE_CACHE_TTL_MS = 2 * 60 * 1000; // 2 minutes short cache for stale fallback in memory/Redis
+const MANDI_STALE_MAX_AGE_MS = 14 * 24 * 60 * 60 * 1000; // 14 days max stale fallback in MongoDB
 const MANDI_DEFAULT_LIMIT = 100;
 const MANDI_MAX_LIMIT = 1000;
 
-const getMandiApiKey = () => {
-  const key = (process.env.MANDI_API_KEY || '').trim();
-  if (!key) {
-    throw new Error('MANDI_API_KEY is not configured');
-  }
-  return key;
+export const DEFAULT_INDIAN_STATES = [
+  'Andhra Pradesh',
+  'Assam',
+  'Bihar',
+  'Chandigarh',
+  'Chhattisgarh',
+  'Delhi',
+  'Goa',
+  'Gujarat',
+  'Haryana',
+  'Himachal Pradesh',
+  'Jammu and Kashmir',
+  'Jharkhand',
+  'Karnataka',
+  'Kerala',
+  'Madhya Pradesh',
+  'Maharashtra',
+  'Odisha',
+  'Punjab',
+  'Rajasthan',
+  'Tamil Nadu',
+  'Telangana',
+  'Uttar Pradesh',
+  'Uttarakhand',
+  'West Bengal',
+];
+
+export const DEFAULT_MANDI_COMMODITIES = [
+  'Arhar (Tur/Red Gram)(Whole)',
+  'Bajra(Pearl Millet/Cumbu)',
+  'Bengal Gram(Gram)(Whole)',
+  'Black Gram (Urd Beans)(Whole)',
+  'Chili Red',
+  'Coriander(Leaves)',
+  'Corriander seed',
+  'Cotton',
+  'Garlic',
+  'Ginger(Green)',
+  'Green Chilli',
+  'Groundnut',
+  'Jowar(Sorghum)',
+  'Lentil (Masur)(Whole)',
+  'Maize',
+  'Methi Seeds',
+  'Moong(Green Gram)(Whole)',
+  'Mustard',
+  'Onion',
+  'Paddy(Dhan)(Common)',
+  'Peas Wet',
+  'Potato',
+  'Soyabean',
+  'Tomato',
+  'Wheat',
+];
+
+let mandiFetchOverride = null;
+export const setMandiFetchForTests = (fetchFn) => {
+  mandiFetchOverride = fetchFn || null;
 };
+
+const inFlightRequests = new Map();
+let cedaReferenceCache = {
+  commodities: null,
+  geographies: null,
+  fetchedAt: 0,
+  markets: new Map(),
+};
+
+export const resetMandiInternalStateForTests = () => {
+  inFlightRequests.clear();
+  cedaReferenceCache = {
+    commodities: null,
+    geographies: null,
+    fetchedAt: 0,
+    markets: new Map(),
+  };
+};
+
+const getFetchImpl = () => mandiFetchOverride || globalThis.fetch;
+
+const getMandiApiKey = () => (process.env.MANDI_API_KEY || '').trim();
+const getCedaApiKey = () => (process.env.CEDA_API_KEY || '').trim();
 
 let mandiCacheInitialized = false;
 export const initializeMandiCache = async () => {
@@ -30,21 +111,35 @@ export const initializeMandiCache = async () => {
   }
 };
 
-const cacheKey = (params, page = 1, limit = MANDI_DEFAULT_LIMIT) => {
-  const sorted = Object.keys(params)
+const normalizeFilters = (filters = {}) => {
+  const clean = {};
+  if (typeof filters.state === 'string' && filters.state.trim()) clean.state = filters.state.trim();
+  if (typeof filters.district === 'string' && filters.district.trim()) clean.district = filters.district.trim();
+  if (typeof filters.market === 'string' && filters.market.trim()) clean.market = filters.market.trim();
+  if (typeof filters.commodity === 'string' && filters.commodity.trim()) clean.commodity = filters.commodity.trim();
+  return clean;
+};
+
+const cacheKey = (params = {}, page = 1, limit = MANDI_DEFAULT_LIMIT) => {
+  const clean = normalizeFilters(params);
+  const sorted = Object.keys(clean)
     .sort()
-    .map((k) => `${k}=${encodeURIComponent(params[k])}`)
+    .map((k) => `${k}=${encodeURIComponent(clean[k])}`)
     .join('&');
   return `p${page}_l${limit}_${sorted}`;
 };
 
-const buildRequestUrl = (filters = {}, page = 1, limit = MANDI_DEFAULT_LIMIT) => {
+const buildDataGovRequestUrl = (filters = {}, page = 1, limit = MANDI_DEFAULT_LIMIT) => {
   const apiKey = getMandiApiKey();
+  if (!apiKey) {
+    throw new Error('MANDI_API_KEY is not configured');
+  }
   const params = new URLSearchParams();
   params.set('api-key', apiKey);
   params.set('format', 'json');
-  params.set('limit', String(Math.min(Math.max(1, limit), MANDI_MAX_LIMIT)));
-  params.set('offset', String((Math.max(1, page) - 1) * Math.min(Math.max(1, limit), MANDI_MAX_LIMIT)));
+  const clampedLimit = Math.min(Math.max(1, limit), MANDI_MAX_LIMIT);
+  params.set('limit', String(clampedLimit));
+  params.set('offset', String((Math.max(1, page) - 1) * clampedLimit));
 
   if (filters.state) params.set('filters[state]', filters.state);
   if (filters.district) params.set('filters[district]', filters.district);
@@ -105,34 +200,30 @@ const normalizeMandiRecord = (record) => {
 
 export { parseMandiPrice, parseArrivalDate, normalizeMandiRecord };
 
-export const fetchMandiPrices = async (filters = {}, page = 1, limit = MANDI_DEFAULT_LIMIT) => {
-  await initializeMandiCache();
-  const key = cacheKey(filters, page, limit);
+const fetchJsonWithTimeout = async (url, options = {}, timeoutMs = MANDI_REQUEST_TIMEOUT_MS) => {
+  const fetchImpl = getFetchImpl();
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
 
-  const cached = await mandiCacheStore.get(key);
-  if (cached) {
-    return cached;
-  }
-
-  const url = buildRequestUrl(filters, page, limit);
-
-  let response;
   try {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), MANDI_REQUEST_TIMEOUT_MS);
-
-    response = await fetch(url, {
+    const response = await fetchImpl(url, {
+      ...options,
       signal: controller.signal,
-      headers: { Accept: 'application/json' },
     });
-
-    clearTimeout(timeoutId);
+    return response;
   } catch (error) {
-    if (error.name === 'AbortError') {
+    if (error?.name === 'AbortError') {
       throw new Error('Mandi price request timed out');
     }
-    throw new Error(`Mandi price request failed: ${error.message}`);
+    throw new Error(`Mandi price request failed: ${error?.message || 'network error'}`);
+  } finally {
+    clearTimeout(timeoutId);
   }
+};
+
+const fetchFromDataGovIn = async (filters = {}, page = 1, limit = MANDI_DEFAULT_LIMIT, timeoutMs = MANDI_REQUEST_TIMEOUT_MS) => {
+  const url = buildDataGovRequestUrl(filters, page, limit);
+  const response = await fetchJsonWithTimeout(url, { headers: { Accept: 'application/json' } }, timeoutMs);
 
   if (!response.ok) {
     if (response.status === 401 || response.status === 403) {
@@ -147,7 +238,7 @@ export const fetchMandiPrices = async (filters = {}, page = 1, limit = MANDI_DEF
   let data;
   try {
     data = await response.json();
-  } catch (error) {
+  } catch {
     throw new Error('Failed to parse mandi API response');
   }
 
@@ -157,25 +248,493 @@ export const fetchMandiPrices = async (filters = {}, page = 1, limit = MANDI_DEF
 
   const records = Array.isArray(data.records) ? data.records : [];
   const normalized = records.map(normalizeMandiRecord).filter(Boolean);
-
   const parsedTotal = Number(data.total);
-  const result = {
+
+  return {
     records: normalized,
     total: Number.isFinite(parsedTotal) && parsedTotal >= 0 ? parsedTotal : normalized.length,
     count: normalized.length,
-    updatedDate: data.updated_date || null,
+    updatedDate: data.updated_date || new Date().toISOString(),
     source: 'data.gov.in (Ministry of Agriculture and Farmers Welfare)',
   };
+};
 
-  await mandiCacheStore.set(key, result, MANDI_CACHE_TTL_MS);
-  return result;
+const callCedaApi = async (path, { method = 'GET', body = null, timeoutMs = MANDI_REQUEST_TIMEOUT_MS } = {}) => {
+  const apiKey = getCedaApiKey();
+  if (!apiKey) {
+    throw new Error('CEDA_API_KEY is not configured');
+  }
+
+  const response = await fetchJsonWithTimeout(
+    `${CEDA_API_BASE_URL}${path}`,
+    {
+      method,
+      headers: {
+        Accept: 'application/json',
+        Authorization: `Bearer ${apiKey}`,
+        ...(body ? { 'Content-Type': 'application/json' } : {}),
+      },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    },
+    timeoutMs
+  );
+
+  if (!response.ok) {
+    if (response.status === 401 || response.status === 403) {
+      throw new Error('Mandi API authentication failed');
+    }
+    if (response.status === 429) {
+      throw new Error('Mandi API rate limit exceeded');
+    }
+    throw new Error(`CEDA Mandi API error (${response.status})`);
+  }
+
+  const payload = await response.json();
+  const output = payload?.output;
+  if (!output || output.type !== 'success' || !Array.isArray(output.data)) {
+    throw new Error(output?.message || 'Invalid CEDA mandi API response');
+  }
+  return output.data;
+};
+
+const matchCedaEntity = (items, query, keyFn) => {
+  const q = String(query || '').trim().toLowerCase();
+  if (!q) return null;
+  const exact = items.find((item) => String(keyFn(item) || '').toLowerCase() === q);
+  if (exact) return exact;
+  return items.find((item) => String(keyFn(item) || '').toLowerCase().includes(q)) || null;
+};
+
+const fetchFromCeda = async (filters = {}, timeoutMs = MANDI_REQUEST_TIMEOUT_MS) => {
+  const apiKey = getCedaApiKey();
+  if (!apiKey) {
+    throw new Error('CEDA_API_KEY is not configured');
+  }
+
+  // Refresh CEDA reference catalogs once per 24h
+  const refFresh =
+    cedaReferenceCache.commodities &&
+    cedaReferenceCache.geographies &&
+    Date.now() - cedaReferenceCache.fetchedAt < 24 * 60 * 60 * 1000;
+
+  if (!refFresh) {
+    const [commodities, geographies] = await Promise.all([
+      callCedaApi('/agmarknet/commodities', { timeoutMs }),
+      callCedaApi('/agmarknet/geographies', { timeoutMs }),
+    ]);
+    cedaReferenceCache.commodities = commodities;
+    cedaReferenceCache.geographies = geographies;
+    cedaReferenceCache.fetchedAt = Date.now();
+  }
+
+  const targetStateName = filters.state || 'Madhya Pradesh';
+  const stateMatch = matchCedaEntity(cedaReferenceCache.geographies, targetStateName, (g) => g.census_state_name);
+  if (!stateMatch) {
+    throw new Error(`CEDA state not found: ${targetStateName}`);
+  }
+
+  const targetCommodities = filters.commodity
+    ? [matchCedaEntity(cedaReferenceCache.commodities, filters.commodity, (c) => c.commodity_name)].filter(Boolean)
+    : ['Soyabean', 'Wheat', 'Garlic', 'Onion', 'Bengal Gram(Gram)(Whole)']
+        .map((name) => matchCedaEntity(cedaReferenceCache.commodities, name, (c) => c.commodity_name))
+        .filter(Boolean);
+
+  if (targetCommodities.length === 0) {
+    throw new Error('CEDA commodity not found');
+  }
+
+  let districtId = null;
+  if (filters.district) {
+    const inState = cedaReferenceCache.geographies.filter((g) => g.census_state_id === stateMatch.census_state_id);
+    const distMatch = matchCedaEntity(inState, filters.district, (g) => g.census_district_name);
+    if (distMatch) districtId = distMatch.census_district_id;
+  }
+
+  const toDate = new Date();
+  const fromDate = new Date(toDate.getTime() - 45 * 24 * 60 * 60 * 1000);
+  const toStr = toDate.toISOString().slice(0, 10);
+  const fromStr = fromDate.toISOString().slice(0, 10);
+
+  const distNames = new Map(
+    cedaReferenceCache.geographies.map((g) => [g.census_district_id, g.census_district_name])
+  );
+
+  const allRecords = [];
+  for (const commodityObj of targetCommodities.slice(0, 3)) {
+    const rows = await callCedaApi('/agmarknet/prices', {
+      method: 'POST',
+      body: {
+        commodity_id: commodityObj.commodity_id,
+        state_id: stateMatch.census_state_id,
+        ...(districtId ? { district_id: [districtId] } : {}),
+        from_date: fromStr,
+        to_date: toStr,
+      },
+      timeoutMs,
+    });
+
+    if (!rows.length) continue;
+
+    // Keep only the latest reported date per batch so results mirror daily mandi rates
+    const latestDate = rows.reduce((max, r) => (r.date && r.date > max ? r.date : max), '');
+    const latestRows = rows.filter((r) => !latestDate || r.date === latestDate);
+
+    const uniqueDistrictIds = [...new Set(latestRows.map((r) => r.census_district_id).filter(Boolean))];
+    const marketMap = new Map();
+    for (const dId of uniqueDistrictIds.slice(0, 5)) {
+      const mKey = `${commodityObj.commodity_id}:${stateMatch.census_state_id}:${dId}`;
+      let markets = cedaReferenceCache.markets.get(mKey);
+      if (!markets) {
+        markets = await callCedaApi('/agmarknet/markets', {
+          method: 'POST',
+          body: {
+            commodity_id: commodityObj.commodity_id,
+            state_id: stateMatch.census_state_id,
+            district_id: dId,
+            indicator: 'price',
+          },
+          timeoutMs,
+        }).catch(() => []);
+        cedaReferenceCache.markets.set(mKey, markets);
+      }
+      for (const m of markets) {
+        marketMap.set(m.market_id, m.market_name);
+      }
+    }
+
+    for (const row of latestRows) {
+      const districtName = distNames.get(row.census_district_id) || filters.district || null;
+      const marketName = marketMap.get(row.market_id) || districtName || stateMatch.census_state_name;
+      if (filters.market && !String(marketName).toLowerCase().includes(filters.market.toLowerCase())) {
+        continue;
+      }
+      allRecords.push({
+        id: `${stateMatch.census_state_name}|${districtName || ''}|${marketName}|${commodityObj.commodity_name}`,
+        state: stateMatch.census_state_name,
+        district: districtName,
+        market: marketName,
+        crop: commodityObj.commodity_name,
+        variety: null,
+        grade: null,
+        minPrice: parseMandiPrice(row.min_price),
+        maxPrice: parseMandiPrice(row.max_price),
+        modalPrice: parseMandiPrice(row.modal_price),
+        arrivalDate: parseArrivalDate(row.date ? String(row.date).slice(0, 10) : null),
+      });
+    }
+  }
+
+  return {
+    records: allRecords,
+    total: allRecords.length,
+    count: allRecords.length,
+    updatedDate: allRecords[0]?.arrivalDate || new Date().toISOString(),
+    source: 'CEDA Ashoka (Agmarknet)',
+  };
+};
+
+const isMongoReady = () => mongoose.connection.readyState === 1;
+
+const matchesRecordFilters = (record, filters = {}) => {
+  if (!record) return false;
+  if (filters.state && String(record.state || '').toLowerCase() !== filters.state.toLowerCase()) return false;
+  if (filters.district && String(record.district || '').toLowerCase() !== filters.district.toLowerCase()) return false;
+  if (filters.market && !String(record.market || '').toLowerCase().includes(filters.market.toLowerCase())) return false;
+  if (filters.commodity && String(record.crop || '').toLowerCase() !== filters.commodity.toLowerCase()) return false;
+  return true;
+};
+
+const readMongoSnapshot = async (key, maxAgeMs) => {
+  if (!isMongoReady()) return null;
+  try {
+    const doc = await MandiSnapshot.findOne({ cacheKey: key }).lean();
+    if (!doc || !Array.isArray(doc.records) || doc.records.length === 0) return null;
+    const ageMs = Date.now() - new Date(doc.fetchedAt).getTime();
+    if (ageMs > maxAgeMs) return null;
+    return {
+      records: doc.records,
+      total: doc.total || doc.records.length,
+      count: doc.count || doc.records.length,
+      updatedDate: doc.updatedDate || new Date(doc.fetchedAt).toISOString(),
+      source: doc.source || 'data.gov.in (Cached)',
+      fetchedAt: doc.fetchedAt,
+      ageMs,
+    };
+  } catch {
+    return null;
+  }
+};
+
+const findBroaderMongoFallback = async (filters = {}, page = 1, limit = MANDI_DEFAULT_LIMIT) => {
+  if (!isMongoReady()) return null;
+  try {
+    const cutoff = new Date(Date.now() - MANDI_STALE_MAX_AGE_MS);
+    const candidateKeys = [];
+    if (filters.state && filters.district) {
+      candidateKeys.push(cacheKey({ state: filters.state, district: filters.district }, 1, limit));
+      candidateKeys.push(cacheKey({ state: filters.state, district: filters.district }, 1, MANDI_MAX_LIMIT));
+    }
+    if (filters.state) {
+      candidateKeys.push(cacheKey({ state: filters.state }, 1, limit));
+      candidateKeys.push(cacheKey({ state: filters.state }, 1, MANDI_MAX_LIMIT));
+    }
+    candidateKeys.push(cacheKey({}, 1, limit));
+    candidateKeys.push(cacheKey({}, 1, MANDI_MAX_LIMIT));
+
+    const docs = await MandiSnapshot.find({
+      fetchedAt: { $gte: cutoff },
+      count: { $gt: 0 },
+      ...(candidateKeys.length ? {} : {}),
+    })
+      .sort({ fetchedAt: -1 })
+      .limit(12)
+      .lean();
+
+    // Prefer exact/specific candidate snapshots first, then scan recent snapshots for matching rows
+    const prioritized = [
+      ...docs.filter((d) => candidateKeys.includes(d.cacheKey)),
+      ...docs.filter((d) => !candidateKeys.includes(d.cacheKey)),
+    ];
+
+    for (const doc of prioritized) {
+      const matched = (doc.records || []).filter((r) => matchesRecordFilters(r, filters));
+      if (matched.length > 0) {
+        const start = (Math.max(1, page) - 1) * limit;
+        const sliced = matched.slice(start, start + limit);
+        return {
+          records: sliced,
+          total: matched.length,
+          count: sliced.length,
+          updatedDate: doc.updatedDate || new Date(doc.fetchedAt).toISOString(),
+          source: doc.source || 'data.gov.in (Cached)',
+          stale: true,
+        };
+      }
+    }
+    return null;
+  } catch {
+    return null;
+  }
+};
+
+export const saveMongoSnapshot = async (key, filters, result) => {
+  if (!isMongoReady() || !result || !Array.isArray(result.records) || result.records.length === 0) {
+    return;
+  }
+  try {
+    const clean = normalizeFilters(filters);
+    await MandiSnapshot.findOneAndUpdate(
+      { cacheKey: key },
+      {
+        $set: {
+          cacheKey: key,
+          filters: {
+            state: clean.state || '',
+            district: clean.district || '',
+            market: clean.market || '',
+            commodity: clean.commodity || '',
+          },
+          records: result.records,
+          total: result.total ?? result.records.length,
+          count: result.count ?? result.records.length,
+          updatedDate: result.updatedDate || new Date().toISOString(),
+          source: result.source || 'data.gov.in (Ministry of Agriculture and Farmers Welfare)',
+          fetchedAt: new Date(),
+        },
+      },
+      { upsert: true }
+    );
+  } catch (err) {
+    console.warn('[Mandi] Failed to persist MongoDB snapshot:', err?.message);
+  }
+};
+
+const resolveProviderChain = () => {
+  const preferred = String(process.env.MANDI_PROVIDER || 'auto').trim().toLowerCase();
+  const hasDataGov = Boolean(getMandiApiKey());
+  const hasCeda = Boolean(getCedaApiKey());
+
+  if (preferred === 'ceda') {
+    return hasCeda ? ['ceda'] : [];
+  }
+  if (preferred === 'datagovin') {
+    return hasDataGov ? ['datagovin'] : [];
+  }
+
+  const chain = [];
+  if (hasDataGov) chain.push('datagovin');
+  if (hasCeda) chain.push('ceda');
+  return chain;
+};
+
+const fetchLiveFromProviders = async (filters = {}, page = 1, limit = MANDI_DEFAULT_LIMIT, timeoutMs = MANDI_REQUEST_TIMEOUT_MS) => {
+  const chain = resolveProviderChain();
+  if (chain.length === 0) {
+    throw new Error('MANDI_API_KEY is not configured');
+  }
+
+  let lastError = null;
+  for (const provider of chain) {
+    try {
+      const result = provider === 'ceda'
+        ? await fetchFromCeda(filters, timeoutMs)
+        : await fetchFromDataGovIn(filters, page, limit, timeoutMs);
+      return result;
+    } catch (err) {
+      lastError = err;
+      console.warn(`[Mandi] Provider ${provider} failed: ${err?.message}`);
+    }
+  }
+  throw lastError;
+};
+
+export const fetchMandiPrices = async (
+  filters = {},
+  page = 1,
+  limit = MANDI_DEFAULT_LIMIT,
+  { forceRefresh = false, timeoutMs = MANDI_REQUEST_TIMEOUT_MS } = {}
+) => {
+  await initializeMandiCache();
+  const cleanFilters = normalizeFilters(filters);
+  const key = cacheKey(cleanFilters, page, limit);
+
+  if (!forceRefresh) {
+    const cached = await mandiCacheStore.get(key);
+    if (cached) {
+      return cached;
+    }
+
+    const freshMongo = await readMongoSnapshot(key, MANDI_CACHE_TTL_MS);
+    if (freshMongo) {
+      const payload = {
+        records: freshMongo.records,
+        total: freshMongo.total,
+        count: freshMongo.count,
+        updatedDate: freshMongo.updatedDate,
+        source: freshMongo.source,
+        stale: false,
+      };
+      await mandiCacheStore.set(key, payload, MANDI_CACHE_TTL_MS);
+      return payload;
+    }
+  }
+
+  if (inFlightRequests.has(key)) {
+    return inFlightRequests.get(key);
+  }
+
+  const fetchPromise = (async () => {
+    try {
+      const liveResult = await fetchLiveFromProviders(cleanFilters, page, limit, timeoutMs);
+      const finalResult = { ...liveResult, stale: false };
+
+      if (finalResult.records.length > 0) {
+        await mandiCacheStore.set(key, finalResult, MANDI_CACHE_TTL_MS);
+        await saveMongoSnapshot(key, cleanFilters, finalResult);
+      } else {
+        // If upstream temporarily returned 0 records for an unfiltered/state query, prefer stale snapshot over blank screen
+        const fallbackOnEmpty = await readMongoSnapshot(key, MANDI_STALE_MAX_AGE_MS);
+        if (fallbackOnEmpty && fallbackOnEmpty.records.length > 0) {
+          return {
+            records: fallbackOnEmpty.records,
+            total: fallbackOnEmpty.total,
+            count: fallbackOnEmpty.count,
+            updatedDate: fallbackOnEmpty.updatedDate,
+            source: fallbackOnEmpty.source,
+            stale: true,
+          };
+        }
+      }
+
+      return finalResult;
+    } catch (liveError) {
+      // Stale-while-revalidate fallback from MongoDB before ever returning 502/429
+      const exactStale = await readMongoSnapshot(key, MANDI_STALE_MAX_AGE_MS);
+      if (exactStale) {
+        const stalePayload = {
+          records: exactStale.records,
+          total: exactStale.total,
+          count: exactStale.count,
+          updatedDate: exactStale.updatedDate,
+          source: exactStale.source,
+          stale: true,
+          fallbackReason: liveError.message,
+        };
+        await mandiCacheStore.set(key, stalePayload, MANDI_STALE_CACHE_TTL_MS);
+        return stalePayload;
+      }
+
+      const broaderStale = await findBroaderMongoFallback(cleanFilters, page, limit);
+      if (broaderStale) {
+        const stalePayload = {
+          ...broaderStale,
+          fallbackReason: liveError.message,
+        };
+        await mandiCacheStore.set(key, stalePayload, MANDI_STALE_CACHE_TTL_MS);
+        return stalePayload;
+      }
+
+      throw liveError;
+    } finally {
+      inFlightRequests.delete(key);
+    }
+  })();
+
+  inFlightRequests.set(key, fetchPromise);
+  return fetchPromise;
+};
+
+export const getAvailableMandiStates = async () => {
+  const states = new Set(DEFAULT_INDIAN_STATES);
+  if (isMongoReady()) {
+    try {
+      const dbStates = await MandiSnapshot.distinct('records.state');
+      for (const s of dbStates) {
+        if (typeof s === 'string' && s.trim()) states.add(s.trim());
+      }
+    } catch {
+      // Ignore DB distinct errors and serve defaults
+    }
+  }
+  return Array.from(states).sort();
+};
+
+export const getAvailableMandiCommodities = async (state = '') => {
+  const commodities = new Set(DEFAULT_MANDI_COMMODITIES);
+  if (isMongoReady()) {
+    try {
+      const query = state ? { 'records.state': state } : {};
+      const snapshots = await MandiSnapshot.find(query).select('records.crop records.state').sort({ fetchedAt: -1 }).limit(8).lean();
+      for (const snap of snapshots) {
+        for (const r of snap.records || []) {
+          if (state && String(r.state || '').toLowerCase() !== state.toLowerCase()) continue;
+          if (typeof r.crop === 'string' && r.crop.trim()) commodities.add(r.crop.trim());
+        }
+      }
+    } catch {
+      // Ignore DB lookup errors and serve defaults
+    }
+  }
+  return Array.from(commodities).sort();
 };
 
 export const clearMandiCache = async () => {
   await mandiCacheStore.clear();
+  if (isMongoReady()) {
+    try {
+      // Mark snapshots stale rather than deleting them so fallback protection remains intact if upstream fails
+      await MandiSnapshot.updateMany({}, { $set: { fetchedAt: new Date(0) } });
+    } catch {
+      // Ignore non-critical error
+    }
+  }
 };
 
-export const getCacheStatus = async () => ({
-  size: mandiCacheStore._getFallbackStore?.().size || 0,
-  keys: Array.from(mandiCacheStore._getFallbackStore?.().keys() || []),
-});
+export const getCacheStatus = async () => {
+  const snapshotCount = isMongoReady() ? await MandiSnapshot.countDocuments().catch(() => 0) : 0;
+  return {
+    size: mandiCacheStore._getFallbackStore?.().size || 0,
+    keys: Array.from(mandiCacheStore._getFallbackStore?.().keys() || []),
+    mongoSnapshots: snapshotCount,
+  };
+};

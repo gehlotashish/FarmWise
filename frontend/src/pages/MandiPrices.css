@@ -15,6 +15,47 @@
   gap: 5px;
 }
 
+.mandi-quick-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.mandi-preset-chip {
+  padding: 7px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--border-color, #d5e2d8);
+  background: var(--card-bg, #ffffff);
+  color: var(--text-primary, #1d2b21);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.mandi-preset-chip:hover {
+  border-color: #237a45;
+  color: #237a45;
+}
+
+.mandi-preset-chip.active {
+  background: #237a45;
+  border-color: #237a45;
+  color: #ffffff;
+}
+
+.mandi-stale-banner {
+  padding: 10px 14px;
+  margin-bottom: 12px;
+  border-radius: 10px;
+  background: #fff8e6;
+  border: 1px solid #f0d48a;
+  color: #7c5800;
+  font-size: 13px;
+  font-weight: 500;
+}
+
 .mandi-disclaimer {
   display: flex;
   align-items: flex-start;

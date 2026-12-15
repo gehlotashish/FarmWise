@@ -14,6 +14,7 @@ import {
   getSettings,
 } from "../services/api";
 import { normalizeAreaUnit } from "../utils/areaUnits";
+import { normalizeMandiDistrictName, normalizeMandiStateName } from "../utils/mandiFilters";
 import { getAllCropConfigs } from "../services/cropConfigService";
 import { getAllTaskConfigs, getDefaultTaskConfig } from "../services/taskConfigService";
 import { getCurrentWeather, getWeatherForecast } from "../services/weatherService";
@@ -359,16 +360,24 @@ function Home() {
     };
   }, [weatherLocation]);
 
-  // Fetch live mandi prices
+  // Fetch live mandi prices (prioritizing farmer's state/district when set)
   useEffect(() => {
     let isMounted = true;
     const fetchMandiPrices = async () => {
       try {
         setMandiLoading(true);
         setMandiError("");
-        const mandiData = await getMandiPrices({});
+        const profileState = normalizeMandiStateName(userData?.profile?.state);
+        let mandiData = await getMandiPrices(
+          profileState ? { state: profileState } : {}
+        );
+        let list = Array.isArray(mandiData) ? mandiData : mandiData?.data || [];
+        if (list.length === 0 && profileState) {
+          mandiData = await getMandiPrices({});
+          list = Array.isArray(mandiData) ? mandiData : mandiData?.data || [];
+        }
         if (isMounted) {
-          setMandiPrices(Array.isArray(mandiData) ? mandiData : mandiData?.data || []);
+          setMandiPrices(list);
           setMandiLoading(false);
         }
       } catch (err) {
@@ -382,20 +391,30 @@ function Home() {
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [userData?.profile?.state]);
 
   // Pick featured mandi item relevant to the farmer's current crop or district
   const featuredMandi = useMemo(() => {
     if (!mandiPrices.length) return null;
+    const districtRaw = userData?.profile?.district || "";
+    const district = normalizeMandiDistrictName(districtRaw).toLowerCase() || districtRaw.toLowerCase();
     const cropName = currentCrop?.crop;
     if (cropName) {
       const aliases = CROP_MANDI_ALIASES[cropName] || [cropName.toLowerCase()];
+      const districtCropMatch = district
+        ? mandiPrices.find(
+            (item) =>
+              (String(item.district || "").toLowerCase().includes(district) ||
+                String(item.market || "").toLowerCase().includes(district)) &&
+              aliases.some((alias) => String(item.crop || "").toLowerCase().includes(alias))
+          )
+        : null;
+      if (districtCropMatch) return districtCropMatch;
       const cropMatch = mandiPrices.find((item) =>
         aliases.some((alias) => String(item.crop || "").toLowerCase().includes(alias))
       );
       if (cropMatch) return cropMatch;
     }
-    const district = userData?.profile?.district?.toLowerCase();
     if (district) {
       const locMatch = mandiPrices.find(
         (item) =>

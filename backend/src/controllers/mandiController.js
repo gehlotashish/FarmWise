@@ -1,12 +1,10 @@
-import { fetchMandiPrices, clearMandiCache, getCacheStatus } from '../services/mandiService.js';
-
-const extractUniqueValues = (records, field) => {
-  const values = new Set();
-  for (const record of records) {
-    if (record[field]) values.add(record[field]);
-  }
-  return Array.from(values).sort();
-};
+import {
+  fetchMandiPrices,
+  getAvailableMandiStates,
+  getAvailableMandiCommodities,
+  clearMandiCache,
+  getCacheStatus,
+} from '../services/mandiService.js';
 
 const resolveMandiErrorStatus = (error) => {
   const msg = (error?.message || '').toLowerCase();
@@ -38,6 +36,7 @@ export const getMandiPrices = async (req, res) => {
         count: result.count,
         source: result.source,
         updatedDate: result.updatedDate,
+        stale: Boolean(result.stale),
         filters,
         pagination: { page, limit, total: result.total, totalPages: Math.ceil(result.total / limit) },
       },
@@ -52,8 +51,7 @@ export const getMandiPrices = async (req, res) => {
 
 export const getMandiStates = async (req, res) => {
   try {
-    const result = await fetchMandiPrices({});
-    const states = extractUniqueValues(result.records, 'state');
+    const states = await getAvailableMandiStates();
     res.json({
       success: true,
       data: states,
@@ -68,10 +66,7 @@ export const getMandiStates = async (req, res) => {
 
 export const getMandiCommodities = async (req, res) => {
   try {
-    const filters = {};
-    if (req.query.state) filters.state = req.query.state;
-    const result = await fetchMandiPrices(filters);
-    const commodities = extractUniqueValues(result.records, 'crop');
+    const commodities = await getAvailableMandiCommodities(req.query.state || '');
     res.json({
       success: true,
       data: commodities,

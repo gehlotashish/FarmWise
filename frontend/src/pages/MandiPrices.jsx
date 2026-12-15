@@ -12,6 +12,8 @@ import {
   getMandiStates,
   getMandiCommodities,
 } from "../services/api";
+import { getUserData } from "../utils/userData";
+import { normalizeMandiDistrictName, normalizeMandiStateName } from "../utils/mandiFilters";
 import {
   PageHeader,
   SummaryCard,
@@ -33,11 +35,17 @@ const formatPrice = (value) => {
 };
 
 function MandiPrices() {
+  const profile = getUserData()?.profile || {};
+  const initialState = normalizeMandiStateName(profile.state);
+  const initialDistrict = initialState === "Madhya Pradesh"
+    ? normalizeMandiDistrictName(profile.district)
+    : "";
+
   const [prices, setPrices] = useState([]);
   const [states, setStates] = useState([]);
   const [commodities, setCommodities] = useState([]);
-  const [selectedState, setSelectedState] = useState("");
-  const [selectedDistrict, setSelectedDistrict] = useState("");
+  const [selectedState, setSelectedState] = useState(initialState);
+  const [selectedDistrict, setSelectedDistrict] = useState(initialDistrict);
   const [selectedMarket, setSelectedMarket] = useState("");
   const [selectedCommodity, setSelectedCommodity] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
@@ -46,40 +54,50 @@ function MandiPrices() {
   const [error, setError] = useState("");
   const [source, setSource] = useState("data.gov.in");
   const [updatedDate, setUpdatedDate] = useState("");
+  const [isStale, setIsStale] = useState(false);
   const [total, setTotal] = useState(0);
 
   const loadMandiData = useCallback(async () => {
     setLoading(true);
     setError("");
     try {
-      const promises = [
+      const [pricesOutcome, statesOutcome, commoditiesOutcome] = await Promise.allSettled([
         getMandiPrices({
           state: selectedState || undefined,
           district: selectedDistrict || undefined,
           market: selectedMarket || undefined,
           commodity: selectedCommodity || undefined,
         }),
-      ];
-      if (states.length === 0) promises.push(getMandiStates());
-      if (commodities.length === 0) promises.push(getMandiCommodities());
+        states.length === 0 ? getMandiStates() : Promise.resolve(null),
+        getMandiCommodities(selectedState || undefined),
+      ]);
 
-      const results = await Promise.all(promises);
-      const pricesRes = results[0];
-      if (results[1]) setStates(results[1].data || []);
-      if (results[2]) setCommodities(results[2].data || []);
+      if (statesOutcome.status === "fulfilled" && statesOutcome.value?.data) {
+        setStates(statesOutcome.value.data);
+      }
+      if (commoditiesOutcome.status === "fulfilled" && commoditiesOutcome.value?.data) {
+        setCommodities(commoditiesOutcome.value.data);
+      }
 
+      if (pricesOutcome.status === "rejected") {
+        throw pricesOutcome.reason;
+      }
+
+      const pricesRes = pricesOutcome.value;
       setPrices(pricesRes.data || []);
       setTotal(pricesRes.meta?.total ?? pricesRes.data?.length ?? 0);
       setSource(pricesRes.meta?.source || "data.gov.in");
       setUpdatedDate(pricesRes.meta?.updatedDate || "");
+      setIsStale(Boolean(pricesRes.meta?.stale));
     } catch (err) {
       setError(err.message || "मंडी भाव लोड करने में त्रुटि हुई। कृपया पुनः प्रयास करें।");
       setPrices([]);
       setTotal(0);
+      setIsStale(false);
     } finally {
       setLoading(false);
     }
-  }, [selectedState, selectedDistrict, selectedMarket, selectedCommodity, states.length, commodities.length]);
+  }, [selectedState, selectedDistrict, selectedMarket, selectedCommodity, states.length]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -216,6 +234,44 @@ function MandiPrices() {
         <SummaryCard icon={Wheat} label="उपलब्ध फसलें" value={String(cropOptions.length)} tone="blue" />
       </div>
 
+      <div className="mandi-quick-presets" role="group" aria-label="त्वरित मंडी फ़िल्टर">
+        <button
+          type="button"
+          className={`mandi-preset-chip ${selectedState === "Madhya Pradesh" && selectedDistrict === "Indore" ? "active" : ""}`}
+          onClick={() => {
+            setSelectedState("Madhya Pradesh");
+            setSelectedDistrict("Indore");
+            setSelectedMarket("");
+          }}
+        >
+          इंदौर मंडी (MP)
+        </button>
+        <button
+          type="button"
+          className={`mandi-preset-chip ${selectedState === "Madhya Pradesh" && !selectedDistrict ? "active" : ""}`}
+          onClick={() => {
+            setSelectedState("Madhya Pradesh");
+            setSelectedDistrict("");
+            setSelectedMarket("");
+          }}
+        >
+          मध्य प्रदेश (सभी मंडियाँ)
+        </button>
+        <button
+          type="button"
+          className={`mandi-preset-chip ${!selectedState && !selectedDistrict ? "active" : ""}`}
+          onClick={() => {
+            setSelectedState("");
+            setSelectedDistrict("");
+            setSelectedMarket("");
+            setSelectedCommodity("");
+            setSearchQuery("");
+          }}
+        >
+          पूरा भारत
+        </button>
+      </div>
+
       <div className="fw-toolbar">
         <SearchBar
           value={searchQuery}
@@ -258,6 +314,12 @@ function MandiPrices() {
           options={cropOptions}
         />
       </div>
+
+      {isStale && !error && (
+        <div className="mandi-stale-banner" role="status">
+          लाइव मंडी सर्वर अभी धीमा है — पिछले सहेजे गए ताज़ा मंडी भाव दिखाए जा रहे हैं।
+        </div>
+      )}
 
       {error && <ErrorState inline message={error} onRetry={loadMandiData} />}
 
