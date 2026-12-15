@@ -258,4 +258,88 @@ describe('Mandi Reliability, MongoDB Snapshot Cache & CEDA Failover Tests', () =
     assert.equal(res.body.data[0].market, 'Indore APMC');
     assert.equal(res.body.data[0].modalPrice, 4400);
   });
+
+  it('fetches state-wide Madhya Pradesh CEDA prices in parallel using 365-day lookback without timing out', async () => {
+    process.env.CEDA_API_KEY = 'ceda-test-key';
+    const seenBodies = [];
+
+    setMandiFetchForTests(async (url, opts) => {
+      if (String(url).includes('api.data.gov.in')) {
+        return { ok: false, status: 429, json: async () => ({}) };
+      }
+      if (String(url).endsWith('/agmarknet/commodities')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            output: {
+              type: 'success',
+              data: [
+                { commodity_id: 1, commodity_name: 'Soyabean' },
+                { commodity_id: 2, commodity_name: 'Wheat' },
+              ],
+            },
+          }),
+        };
+      }
+      if (String(url).endsWith('/agmarknet/geographies')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            output: {
+              type: 'success',
+              data: [{
+                census_state_id: 23,
+                census_state_name: 'Madhya Pradesh',
+                census_district_id: 439,
+                census_district_name: 'Indore',
+              }],
+            },
+          }),
+        };
+      }
+      if (String(url).endsWith('/agmarknet/prices')) {
+        const body = JSON.parse(opts.body);
+        seenBodies.push(body);
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            output: {
+              type: 'success',
+              data: [{
+                date: '2026-06-10T00:00:00Z',
+                commodity_id: body.commodity_id,
+                census_state_id: 23,
+                census_district_id: 439,
+                market_id: 999,
+                min_price: 2500,
+                max_price: 2800,
+                modal_price: 2650,
+              }],
+            },
+          }),
+        };
+      }
+      if (String(url).endsWith('/agmarknet/markets')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            output: { type: 'success', data: [{ market_id: 999, market_name: 'Indore APMC' }] },
+          }),
+        };
+      }
+      throw new Error(`Unexpected URL: ${url}`);
+    });
+
+    const res = await request.get('/api/mandi/prices?state=Madhya%20Pradesh');
+    assert.equal(res.status, 200);
+    assert.equal(res.body.meta.source, 'CEDA Ashoka (Agmarknet)');
+    assert.equal(res.body.data.length, 2);
+    assert.equal(seenBodies.length, 2);
+    const diffDays = (new Date(seenBodies[0].to_date) - new Date(seenBodies[0].from_date)) / 86400000;
+    assert.ok(diffDays >= 360);
+  });
 });
