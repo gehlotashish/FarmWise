@@ -87,6 +87,7 @@ const CEDA_CATALOG_CACHE_KEY = '__ceda_catalog__';
 const CEDA_CATALOG_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
 
 let dataGovCooldownUntil = 0;
+let cedaCooldownUntil = 0;
 let cedaReferenceCache = {
   commodities: null,
   geographies: null,
@@ -97,6 +98,7 @@ let cedaReferenceCache = {
 export const resetMandiInternalStateForTests = () => {
   inFlightRequests.clear();
   dataGovCooldownUntil = 0;
+  cedaCooldownUntil = 0;
   cedaReferenceCache = {
     commodities: null,
     geographies: null,
@@ -268,7 +270,7 @@ const fetchFromDataGovIn = async (filters = {}, page = 1, limit = MANDI_DEFAULT_
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-const callCedaApi = async (path, { method = 'GET', body = null, timeoutMs = MANDI_REQUEST_TIMEOUT_MS, retriesOn429 = 1 } = {}) => {
+const callCedaApi = async (path, { method = 'GET', body = null, timeoutMs = MANDI_REQUEST_TIMEOUT_MS, retriesOn429 = timeoutMs > 10000 ? 1 : 0 } = {}) => {
   const apiKey = getCedaApiKey();
   if (!apiKey) {
     throw new Error('CEDA_API_KEY is not configured');
@@ -352,11 +354,11 @@ const loadCedaReferenceCatalog = async (timeoutMs) => {
   }
 
   // Fetch sequentially with a short pause to stay under CEDA's per-second rate limit
-  const commodities = await callCedaApi('/agmarknet/commodities', { timeoutMs });
-  await sleep(250);
-  const geographies = await callCedaApi('/agmarknet/geographies', { timeoutMs });
-
+  const commodities = cedaReferenceCache.commodities || await callCedaApi('/agmarknet/commodities', { timeoutMs });
   cedaReferenceCache.commodities = commodities;
+  await sleep(250);
+  const geographies = cedaReferenceCache.geographies || await callCedaApi('/agmarknet/geographies', { timeoutMs });
+
   cedaReferenceCache.geographies = geographies;
   cedaReferenceCache.fetchedAt = Date.now();
 
@@ -420,6 +422,7 @@ const fetchFromCeda = async (filters = {}, timeoutMs = MANDI_REQUEST_TIMEOUT_MS)
   );
 
   const perCallTimeoutMs = Math.min(timeoutMs, 4500);
+  const cedaRetries = timeoutMs > 10000 ? 1 : 0;
   const allRecords = [];
 
   for (let idx = 0; idx < targetCommodities.length; idx += 1) {
@@ -436,6 +439,7 @@ const fetchFromCeda = async (filters = {}, timeoutMs = MANDI_REQUEST_TIMEOUT_MS)
         to_date: toStr,
       },
       timeoutMs: perCallTimeoutMs,
+      retriesOn429: cedaRetries,
     });
 
     if (!rows.length) continue;
@@ -652,6 +656,10 @@ const fetchLiveFromProviders = async (filters = {}, page = 1, limit = MANDI_DEFA
     if (provider === 'datagovin' && hasBackupProvider && Date.now() < dataGovCooldownUntil) {
       continue;
     }
+    if (provider === 'ceda' && Date.now() < cedaCooldownUntil) {
+      lastError = new Error('Mandi API rate limit exceeded');
+      continue;
+    }
     const providerTimeout = provider === 'datagovin' && hasBackupProvider
       ? Math.min(timeoutMs, DATAGOV_FAILOVER_TIMEOUT_MS)
       : timeoutMs;
@@ -666,8 +674,12 @@ const fetchLiveFromProviders = async (filters = {}, page = 1, limit = MANDI_DEFA
       return result;
     } catch (err) {
       lastError = err;
-      if (provider === 'datagovin' && hasBackupProvider && String(err?.message || '').toLowerCase().includes('rate limit')) {
+      const isRateLimit = String(err?.message || '').toLowerCase().includes('rate limit');
+      if (provider === 'datagovin' && hasBackupProvider && isRateLimit) {
         dataGovCooldownUntil = Date.now() + 5 * 60 * 1000;
+      }
+      if (provider === 'ceda' && isRateLimit) {
+        cedaCooldownUntil = Date.now() + 60 * 1000;
       }
       console.warn(`[Mandi] Provider ${provider} failed: ${err?.message}`);
     }

@@ -90,7 +90,15 @@ function MandiPrices() {
       setUpdatedDate(pricesRes.meta?.updatedDate || "");
       setIsStale(Boolean(pricesRes.meta?.stale));
     } catch (err) {
-      setError(err.message || "मंडी भाव लोड करने में त्रुटि हुई। कृपया पुनः प्रयास करें।");
+      const rawMsg = String(err?.message || "");
+      const lower = rawMsg.toLowerCase();
+      if (lower.includes("rate limit")) {
+        setError("मंडी सर्वर पर अभी अनुरोध सीमा (Rate Limit) पूरी हो गई है। कृपया 1-2 मिनट बाद पुनः प्रयास करें।");
+      } else if (lower.includes("timed out") || lower.includes("timeout")) {
+        setError("मंडी सर्वर से जवाब समय पर नहीं मिला। कृपया थोड़ी देर बाद पुनः प्रयास करें।");
+      } else {
+        setError(rawMsg || "मंडी भाव लोड करने में त्रुटि हुई। कृपया पुनः प्रयास करें।");
+      }
       setPrices([]);
       setTotal(0);
       setIsStale(false);
@@ -108,19 +116,21 @@ function MandiPrices() {
 
   const districtOptions = useMemo(() => {
     const set = new Set();
+    if (selectedDistrict) set.add(selectedDistrict);
     prices.forEach((p) => {
       if ((!selectedState || p.state === selectedState) && p.district) set.add(p.district);
     });
     return Array.from(set).sort();
-  }, [prices, selectedState]);
+  }, [prices, selectedState, selectedDistrict]);
 
   const marketOptions = useMemo(() => {
     const set = new Set();
+    if (selectedMarket) set.add(selectedMarket);
     prices.forEach((p) => {
       if ((!selectedDistrict || p.district === selectedDistrict) && p.market) set.add(p.market);
     });
     return Array.from(set).sort();
-  }, [prices, selectedDistrict]);
+  }, [prices, selectedDistrict, selectedMarket]);
 
   const cropOptions = useMemo(() => {
     const set = new Set(commodities);

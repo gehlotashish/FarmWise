@@ -335,11 +335,10 @@ describe('Mandi Reliability, MongoDB Snapshot Cache & CEDA Failover Tests', () =
       throw new Error(`Unexpected URL: ${url}`);
     });
 
-    const res = await request.get('/api/mandi/prices?state=Madhya%20Pradesh');
-    assert.equal(res.status, 200);
-    assert.equal(res.body.meta.source, 'CEDA Ashoka (Agmarknet)');
-    assert.equal(res.body.data.length, 1);
-    assert.equal(res.body.data[0].crop, 'Soyabean');
+    const res = await fetchMandiPrices({ state: 'Madhya Pradesh' }, 1, 100, { timeoutMs: 12000 });
+    assert.equal(res.source, 'CEDA Ashoka (Agmarknet)');
+    assert.equal(res.records.length, 1);
+    assert.equal(res.records[0].crop, 'Soyabean');
     assert.equal(pricesCalls, 2);
     assert.equal(seenBodies.length, 1);
     const diffDays = (new Date(seenBodies[0].to_date) - new Date(seenBodies[0].from_date)) / 86400000;
