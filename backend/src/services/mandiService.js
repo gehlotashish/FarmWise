@@ -15,7 +15,7 @@ const MANDI_API_BASE_URL =
 const CEDA_API_BASE_URL = (process.env.CEDA_API_BASE_URL || 'https://api.ceda.ashoka.edu.in/v1').replace(/\/+$/, '');
 const MANDI_REQUEST_TIMEOUT_MS = Number(process.env.MANDI_TIMEOUT_MS) || 6500;
 const DATAGOV_FAILOVER_TIMEOUT_MS = Number(process.env.DATAGOV_FAILOVER_TIMEOUT_MS) || 3000;
-const CEDA_LOOKBACK_DAYS = Number(process.env.CEDA_LOOKBACK_DAYS) || 365;
+const CEDA_LOOKBACK_DAYS = Number(process.env.CEDA_LOOKBACK_DAYS) || 730;
 const MANDI_CACHE_TTL_MS = 30 * 60 * 1000; // 30 minutes fresh TTL
 const MANDI_STALE_CACHE_TTL_MS = 2 * 60 * 1000; // 2 minutes short cache for stale fallback in memory/Redis
 const MANDI_STALE_MAX_AGE_MS = 14 * 24 * 60 * 60 * 1000; // 14 days max stale fallback in MongoDB
@@ -232,7 +232,16 @@ const fetchJsonWithTimeout = async (url, options = {}, timeoutMs = MANDI_REQUEST
 
 const fetchFromDataGovIn = async (filters = {}, page = 1, limit = MANDI_DEFAULT_LIMIT, timeoutMs = MANDI_REQUEST_TIMEOUT_MS) => {
   const url = buildDataGovRequestUrl(filters, page, limit);
-  const response = await fetchJsonWithTimeout(url, { headers: { Accept: 'application/json' } }, timeoutMs);
+  const response = await fetchJsonWithTimeout(
+    url,
+    {
+      headers: {
+        Accept: 'application/json',
+        'User-Agent': 'Mozilla/5.0 (compatible; FarmWise/1.0)',
+      },
+    },
+    timeoutMs
+  );
 
   if (!response.ok) {
     if (response.status === 401 || response.status === 403) {

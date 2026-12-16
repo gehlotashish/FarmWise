@@ -6,7 +6,7 @@ import {
   Filter,
   TrendingUp,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   getMandiPrices,
   getMandiStates,
@@ -52,10 +52,12 @@ function MandiPrices() {
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [infoNotice, setInfoNotice] = useState("");
   const [source, setSource] = useState("data.gov.in");
   const [updatedDate, setUpdatedDate] = useState("");
   const [isStale, setIsStale] = useState(false);
   const [total, setTotal] = useState(0);
+  const autoWidenedRef = useRef(false);
 
   const loadMandiData = useCallback(async () => {
     setLoading(true);
@@ -84,8 +86,25 @@ function MandiPrices() {
       }
 
       const pricesRes = pricesOutcome.value;
-      setPrices(pricesRes.data || []);
-      setTotal(pricesRes.meta?.total ?? pricesRes.data?.length ?? 0);
+      const rows = pricesRes.data || [];
+
+      // If initial profile-defaulted district (e.g. Indore at 9 AM before upload) has 0 live records,
+      // automatically widen once to the full state so the farmer immediately sees MP mandi rates.
+      if (
+        rows.length === 0 &&
+        !autoWidenedRef.current &&
+        initialDistrict &&
+        selectedDistrict === initialDistrict &&
+        selectedState === initialState
+      ) {
+        autoWidenedRef.current = true;
+        setSelectedDistrict("");
+        setInfoNotice(`${initialDistrict} जिले के आज के भाव अभी पोर्टल पर अपडेट नहीं हुए हैं — अभी ${selectedState} की अन्य मंडियों के भाव दिखाए जा रहे हैं।`);
+        return;
+      }
+
+      setPrices(rows);
+      setTotal(pricesRes.meta?.total ?? rows.length ?? 0);
       setSource(pricesRes.meta?.source || "data.gov.in");
       setUpdatedDate(pricesRes.meta?.updatedDate || "");
       setIsStale(Boolean(pricesRes.meta?.stale));
@@ -105,7 +124,7 @@ function MandiPrices() {
     } finally {
       setLoading(false);
     }
-  }, [selectedState, selectedDistrict, selectedMarket, selectedCommodity, states.length]);
+  }, [selectedState, selectedDistrict, selectedMarket, selectedCommodity, states.length, initialDistrict, initialState]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -249,6 +268,7 @@ function MandiPrices() {
           type="button"
           className={`mandi-preset-chip ${selectedState === "Madhya Pradesh" && selectedDistrict === "Indore" ? "active" : ""}`}
           onClick={() => {
+            setInfoNotice("");
             setSelectedState("Madhya Pradesh");
             setSelectedDistrict("Indore");
             setSelectedMarket("");
@@ -260,6 +280,7 @@ function MandiPrices() {
           type="button"
           className={`mandi-preset-chip ${selectedState === "Madhya Pradesh" && !selectedDistrict ? "active" : ""}`}
           onClick={() => {
+            setInfoNotice("");
             setSelectedState("Madhya Pradesh");
             setSelectedDistrict("");
             setSelectedMarket("");
@@ -271,6 +292,7 @@ function MandiPrices() {
           type="button"
           className={`mandi-preset-chip ${!selectedState && !selectedDistrict ? "active" : ""}`}
           onClick={() => {
+            setInfoNotice("");
             setSelectedState("");
             setSelectedDistrict("");
             setSelectedMarket("");
@@ -324,6 +346,12 @@ function MandiPrices() {
           options={cropOptions}
         />
       </div>
+
+      {infoNotice && !error && (
+        <div className="mandi-stale-banner" role="status">
+          {infoNotice}
+        </div>
+      )}
 
       {isStale && !error && (
         <div className="mandi-stale-banner" role="status">

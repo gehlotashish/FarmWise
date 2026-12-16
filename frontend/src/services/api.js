@@ -1,5 +1,6 @@
 // API service for FarmWise backend
 // Uses native fetch, no external dependencies
+import { fetchMandiDirectFromDataGov } from './mandiDirectService';
 
 const rawApiUrl = (
   import.meta.env.VITE_API_URL
@@ -278,14 +279,35 @@ export const getCropById = (id) => request(`/api/crops/${id}`);
 export const updateCrop = (id, cropData) => request(`/api/crops/${id}`, { method: 'PUT', body: JSON.stringify(cropData) });
 export const deleteCrop = (id) => request(`/api/crops/${id}`, { method: 'DELETE' });
 
-export const getMandiPrices = (filters = {}) => {
+export const getMandiPrices = async (filters = {}) => {
   const params = new URLSearchParams();
   if (filters.state) params.set('state', filters.state);
   if (filters.district) params.set('district', filters.district);
   if (filters.market) params.set('market', filters.market);
   if (filters.commodity) params.set('commodity', filters.commodity);
   const query = params.toString() ? `?${params.toString()}` : '';
-  return request(`/api/mandi/prices${query}`);
+
+  try {
+    const backendRes = await request(`/api/mandi/prices${query}`, { timeoutMs: 9500 });
+    if (Array.isArray(backendRes?.data) && backendRes.data.length > 0) {
+      return backendRes;
+    }
+    try {
+      const directRes = await fetchMandiDirectFromDataGov(filters);
+      if (Array.isArray(directRes?.data) && directRes.data.length > 0) {
+        return directRes;
+      }
+    } catch {
+      // keep backend response if direct fallback fails
+    }
+    return backendRes;
+  } catch (backendErr) {
+    try {
+      return await fetchMandiDirectFromDataGov(filters);
+    } catch {
+      throw backendErr;
+    }
+  }
 };
 
 export const getMandiStates = () => request('/api/mandi/states');
