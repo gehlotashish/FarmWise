@@ -36,6 +36,8 @@ function UpcomingTasksCard({
   onToggleTask,
   onViewCalendar,
 }) {
+  const completedCount = activities.filter((t) => t.completed).length;
+
   return (
     <section className="panel-card tasks-panel" aria-label="आगामी कृषि कार्य">
       <div className="panel-header">
@@ -43,7 +45,9 @@ function UpcomingTasksCard({
           <CalendarCheck2 size={19} className="panel-title-icon" />
           <h2>आगामी कृषि कार्य</h2>
         </div>
-        <span className="panel-subtitle-tag">अगले 7 दिन</span>
+        <span className="panel-subtitle-tag">
+          {activities.length > 0 ? `${completedCount}/${activities.length} पूर्ण` : "अगले 7 दिन"}
+        </span>
       </div>
 
       {error && (

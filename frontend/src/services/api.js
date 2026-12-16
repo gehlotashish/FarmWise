@@ -49,12 +49,29 @@ const AI_REQUEST_TIMEOUT_MS = 75000;
 
 const inflightGetRequests = new Map();
 const inflightOtpRequests = new Map();
+const recentGetResponses = new Map();
+const SHORT_GET_CACHE_TTL_MS = 15000;
+const CACHEABLE_GET_PREFIXES = [
+  '/api/crops',
+  '/api/fields',
+  '/api/settings',
+  '/api/completed-tasks',
+  '/api/task-config',
+  '/api/crop-config',
+  '/api/schemes',
+];
 
 export const request = async (path, options = {}) => {
   const token = getToken();
   const method = (options.method || 'GET').toUpperCase();
+  if (method !== 'GET') {
+    recentGetResponses.clear();
+  }
   const canCoalesce = method === 'GET' && !options.signal && !options.headers;
   const cacheKey = canCoalesce ? `${API_BASE_URL}${path}::${token || ''}` : null;
+  const canShortCache = Boolean(
+    cacheKey && !options.bypassCache && CACHEABLE_GET_PREFIXES.some((prefix) => path.startsWith(prefix))
+  );
   const disableTimeout = Boolean(options.disableTimeout);
   const timeoutMs = disableTimeout ? 0 : (Number(options.timeoutMs) || DEFAULT_TIMEOUT_MS);
 
@@ -149,9 +166,25 @@ export const request = async (path, options = {}) => {
   };
 
   if (cacheKey) {
+    if (canShortCache) {
+      const hit = recentGetResponses.get(cacheKey);
+      if (hit && hit.expiresAt > Date.now()) {
+        return hit.data && typeof hit.data === 'object' ? JSON.parse(JSON.stringify(hit.data)) : hit.data;
+      }
+      if (hit) recentGetResponses.delete(cacheKey);
+    }
+
     let pending = inflightGetRequests.get(cacheKey);
     if (!pending) {
-      pending = executeFetch().finally(() => {
+      pending = executeFetch().then((resData) => {
+        if (canShortCache) {
+          recentGetResponses.set(cacheKey, {
+            data: resData,
+            expiresAt: Date.now() + SHORT_GET_CACHE_TTL_MS,
+          });
+        }
+        return resData;
+      }).finally(() => {
         inflightGetRequests.delete(cacheKey);
       });
       inflightGetRequests.set(cacheKey, pending);

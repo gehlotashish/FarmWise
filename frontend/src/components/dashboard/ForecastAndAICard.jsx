@@ -4,6 +4,7 @@ import {
   Cloud,
   CloudRain,
   CloudFog,
+  Droplets,
   ChevronRight,
   ArrowRight,
 } from "lucide-react";
@@ -66,6 +67,13 @@ function ForecastAndAICard({
   forecastError,
   onOpenAI,
 }) {
+  const upcomingRainMax = Array.isArray(forecastDays) && forecastDays.length > 0
+    ? Math.max(...forecastDays.slice(0, 2).map((d) => Number(d?.rainChance || 0)))
+    : 0;
+  const sprayHint = upcomingRainMax >= 50
+    ? `बारिश की संभावना (${upcomingRainMax}%) — छिड़काव व सिंचाई टालें`
+    : "मौसम अनुकूल — छिड़काव और खेत कार्य के लिए उपयुक्त";
+
   return (
     <div className="right-column-stack">
       {/* 5-Day Weather Forecast */}
@@ -91,24 +99,39 @@ function ForecastAndAICard({
         ) : forecastError || !forecastDays?.length ? (
           <p className="panel-status-text">5-दिन का पूर्वानुमान उपलब्ध नहीं है।</p>
         ) : (
-          <div className="forecast-days-row">
-            {forecastDays.slice(0, 5).map((day, idx) => {
-              const { Icon, color } = getConditionIcon(day.condition, day.rainChance);
-              return (
-                <div
-                  key={day.date || idx}
-                  className={`forecast-day-col ${idx === 0 ? "today" : ""}`}
-                >
-                  <span className="forecast-day-name">{getShortDayLabel(day.date, idx)}</span>
-                  <span className="forecast-day-icon" title={day.condition}>
-                    <Icon size={24} color={color} strokeWidth={2} />
-                  </span>
-                  <strong className="forecast-temp-max">{day.tempMax}°</strong>
-                  <span className="forecast-temp-min">{day.tempMin}°</span>
-                </div>
-              );
-            })}
-          </div>
+          <>
+            <p className={`forecast-spray-hint ${upcomingRainMax >= 50 ? "warn" : "ok"}`}>
+              {sprayHint}
+            </p>
+            <div className="forecast-days-row">
+              {forecastDays.slice(0, 5).map((day, idx) => {
+                const { Icon, color } = getConditionIcon(day.condition, day.rainChance);
+                const rain = Math.round(Number(day.rainChance || 0));
+                return (
+                  <button
+                    type="button"
+                    key={day.date || idx}
+                    className={`forecast-day-col ${idx === 0 ? "today" : ""}`}
+                    onClick={() =>
+                      onOpenAI(`${day.dateHi || getShortDayLabel(day.date, idx)} को ${day.condition} (${day.tempMin}–${day.tempMax}°C, बारिश ${rain}%) के अनुसार खेती की सलाह दें।`)
+                    }
+                    title={`${day.condition} • बारिश ${rain}%`}
+                  >
+                    <span className="forecast-day-name">{getShortDayLabel(day.date, idx)}</span>
+                    <span className="forecast-day-icon">
+                      <Icon size={24} color={color} strokeWidth={2} />
+                    </span>
+                    <strong className="forecast-temp-max">{day.tempMax}°</strong>
+                    <span className="forecast-temp-min">{day.tempMin}°</span>
+                    <span className={`forecast-rain-chip ${rain >= 50 ? "high" : ""}`}>
+                      <Droplets size={10} />
+                      {rain}%
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </>
         )}
       </section>
 

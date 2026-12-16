@@ -1,6 +1,7 @@
 import "./Home.css";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useState, useEffect, useRef, useMemo, useCallback } from "react";
+import { PlusCircle, Camera, Calculator, Landmark } from "lucide-react";
 import { getUserData } from "../utils/userData";
 import {
   getCropsByFarmerId,
@@ -18,7 +19,7 @@ import { normalizeMandiDistrictName, normalizeMandiStateName } from "../utils/ma
 import { getAllCropConfigs } from "../services/cropConfigService";
 import { getAllTaskConfigs, getDefaultTaskConfig } from "../services/taskConfigService";
 import { getCurrentWeather, getWeatherForecast } from "../services/weatherService";
-import { ErrorState, LoadingSkeleton } from "../components/ui";
+import { ErrorState } from "../components/ui";
 import TopHeroSection from "../components/dashboard/TopHeroSection";
 import StatCards from "../components/dashboard/StatCards";
 import CropOverviewCard from "../components/dashboard/CropOverviewCard";
@@ -622,12 +623,23 @@ function Home() {
     }
   };
 
+  const dueTodayCount = useMemo(
+    () => upcomingActivities.filter((t) => !t.completed && t.priority === "high").length,
+    [upcomingActivities]
+  );
+
+  const quickActions = [
+    { icon: PlusCircle, label: "फसल जोड़ें", route: "/crops", tone: "green" },
+    { icon: Camera, label: "रोग जांच (Crop Doctor)", route: "/crop-doctor", tone: "amber" },
+    { icon: Calculator, label: "लाभ योजना", route: "/profit", tone: "blue" },
+    { icon: Landmark, label: "सरकारी योजनाएँ", route: "/schemes", tone: "dark" },
+  ];
+
   return (
     <div className="home-dashboard">
       {dataError && (
         <ErrorState inline message={dataError} onRetry={loadData} />
       )}
-      {dataLoading && <LoadingSkeleton count={4} />}
 
       {/* TOP 3 HORIZONTAL CARDS */}
       <TopHeroSection
@@ -640,8 +652,25 @@ function Home() {
         mandiSlides={featuredMandiSlides}
         mandiLoading={mandiLoading}
         mandiError={mandiError}
+        dueTodayCount={dueTodayCount}
+        activeCropCount={activeCrops.length}
         onNavigate={navigate}
       />
+
+      {/* QUICK FARMER ACTIONS */}
+      <nav className="quick-actions-bar" aria-label="त्वरित कृषि शॉर्टकट">
+        {quickActions.map(({ icon: Icon, label, route, tone }) => (
+          <button
+            key={route}
+            type="button"
+            className={`quick-action-pill ${tone}`}
+            onClick={() => navigate(route)}
+          >
+            <Icon size={16} />
+            <span>{label}</span>
+          </button>
+        ))}
+      </nav>
 
       {/* 4 FARM STATISTICS CARDS */}
       <StatCards
@@ -651,6 +680,7 @@ function Home() {
         activeCropCount={activeCrops.length}
         estimatedYieldQuintal={estimatedYieldQuintal}
         estimatedProfit={estimatedProfit}
+        loading={dataLoading}
         onNavigate={navigate}
       />
 
@@ -660,11 +690,13 @@ function Home() {
           crops={orderedActiveCrops}
           cropConfigs={cropConfigs}
           areaUnit={areaUnit}
+          loading={dataLoading}
           getCropAge={getCropAge}
           getCropStage={getCropStage}
           getCropProgress={getCropProgress}
           formatDate={formatDateHi}
           onViewAll={() => navigate("/crops")}
+          onCheckDisease={(crop) => navigate("/crop-doctor", { state: { cropName: crop?.crop } })}
         />
 
         <UpcomingTasksCard

@@ -1,4 +1,4 @@
-import { Sprout, ArrowRight, Plus } from "lucide-react";
+import { Sprout, ArrowRight, Plus, Camera, CalendarDays } from "lucide-react";
 import { getCropThumbnail } from "./cropAssets";
 import { formatArea } from "../../utils/areaUnits";
 
@@ -6,11 +6,13 @@ function CropOverviewCard({
   crops,
   cropConfigs,
   areaUnit = "acre",
+  loading = false,
   getCropAge,
   getCropStage,
   getCropProgress,
   formatDate,
   onViewAll,
+  onCheckDisease,
 }) {
   const displayCrops = crops.slice(0, 2);
 
@@ -23,12 +25,21 @@ function CropOverviewCard({
         </div>
 
         <button type="button" className="text-link-btn" onClick={onViewAll}>
-          सभी देखें
+          {crops.length > 0 ? `सभी देखें (${crops.length})` : "सभी देखें"}
           <ArrowRight size={15} />
         </button>
       </div>
 
-      {displayCrops.length > 0 ? (
+      {loading && crops.length === 0 ? (
+        <div className="crops-list" aria-busy="true">
+          {[1, 2].map((idx) => (
+            <div key={idx} className="crop-summary-item crop-skel-item">
+              <div className="stat-skel-line med" />
+              <div className="stat-skel-line short" style={{ marginTop: 8 }} />
+            </div>
+          ))}
+        </div>
+      ) : displayCrops.length > 0 ? (
         <div className="crops-list">
           {displayCrops.map((crop) => {
             const age = getCropAge(crop.sowingDate);
@@ -43,6 +54,9 @@ function CropOverviewCard({
               age === null || age < 0 ? 0 : getCropProgress(crop.crop, age, config);
             const daysBadge =
               age === null ? "—" : age < 0 ? "आगामी" : `${age} दिन`;
+            const avgDuration = config?.duration?.average || config?.duration?.avg || null;
+            const daysToHarvest =
+              age !== null && age >= 0 && avgDuration ? Math.max(0, Math.round(avgDuration - age)) : null;
 
             return (
               <div
@@ -80,8 +94,16 @@ function CropOverviewCard({
                   </div>
                 </div>
 
-                <div className="crop-stage-label">
-                  विकास चरण: <strong>{stage}</strong>
+                <div className="crop-stage-row">
+                  <div className="crop-stage-label">
+                    विकास चरण: <strong>{stage}</strong>
+                  </div>
+                  {daysToHarvest !== null && (
+                    <span className="crop-harvest-chip">
+                      <CalendarDays size={12} />
+                      {daysToHarvest === 0 ? "कटाई तैयार" : `~${daysToHarvest} दिन में कटाई`}
+                    </span>
+                  )}
                 </div>
 
                 <div className="crop-progress-row">
@@ -93,6 +115,22 @@ function CropOverviewCard({
                   </div>
                   <span className="crop-progress-pct">{progress}%</span>
                 </div>
+
+                {onCheckDisease && (
+                  <div className="crop-card-actions">
+                    <button
+                      type="button"
+                      className="crop-mini-action-btn"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onCheckDisease(crop);
+                      }}
+                    >
+                      <Camera size={13} />
+                      रोग जांचें
+                    </button>
+                  </div>
+                )}
               </div>
             );
           })}

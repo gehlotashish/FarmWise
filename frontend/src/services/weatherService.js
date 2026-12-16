@@ -11,8 +11,12 @@ const GEOCODING_URL = 'https://nominatim.openstreetmap.org/search';
 // Open-Meteo API
 const WEATHER_API_URL = 'https://api.open-meteo.com/v1/forecast';
 
-// Cache for geocoding results to avoid repeated requests
+// Cache for geocoding and short-lived weather responses to avoid duplicate Home/Header requests
 const geocodeCache = new Map();
+const inflightGeocode = new Map();
+const weatherResponseCache = new Map();
+const inflightWeather = new Map();
+const WEATHER_CACHE_TTL_MS = 5 * 60 * 1000;
 
 /**
  * Geocode a location string to get latitude and longitude
@@ -20,40 +24,49 @@ const geocodeCache = new Map();
  * @returns {Promise<{lat:number, lon:number}>} Promise resolving to coordinates
  */
 async function geocodeLocation(location) {
-  // Check cache first
-  if (geocodeCache.has(location)) {
-    return geocodeCache.get(location);
+  const key = String(location || '').trim().toLowerCase();
+  if (geocodeCache.has(key)) {
+    return geocodeCache.get(key);
+  }
+  if (inflightGeocode.has(key)) {
+    return inflightGeocode.get(key);
   }
 
-  try {
-    const response = await fetch(
-      `${GEOCODING_URL}?format=json&q=${encodeURIComponent(location)}&limit=1`,
-      {
-        headers: {
-          "User-Agent": "FarmWise/1.0"
+  const task = (async () => {
+    try {
+      const response = await fetch(
+        `${GEOCODING_URL}?format=json&q=${encodeURIComponent(location)}&limit=1`,
+        {
+          headers: {
+            "User-Agent": "FarmWise/1.0"
+          }
         }
+      );
+
+      if (!response.ok) {
+        throw new Error(`Geocoding failed: ${response.status}`);
       }
-    );
 
-    if (!response.ok) {
-      throw new Error(`Geocoding failed: ${response.status}`);
+      const data = await response.json();
+
+      if (data.length === 0) {
+        throw new Error('Location not found');
+      }
+
+      const { lat, lon } = data[0];
+      const coordinates = { lat: parseFloat(lat), lon: parseFloat(lon) };
+
+      geocodeCache.set(key, coordinates);
+      return coordinates;
+    } catch (error) {
+      throw new Error(`Geocoding error: ${error.message}`, { cause: error });
+    } finally {
+      inflightGeocode.delete(key);
     }
+  })();
 
-    const data = await response.json();
-
-    if (data.length === 0) {
-      throw new Error('Location not found');
-    }
-
-    const { lat, lon } = data[0];
-    const coordinates = { lat: parseFloat(lat), lon: parseFloat(lon) };
-
-    // Cache the result
-    geocodeCache.set(location, coordinates);
-    return coordinates;
-  } catch (error) {
-    throw new Error(`Geocoding error: ${error.message}`, { cause: error });
-  }
+  inflightGeocode.set(key, task);
+  return task;
 }
 
 /**
@@ -125,36 +138,51 @@ export async function getCurrentWeather(location) {
     throw new Error('Location is empty');
   }
 
-  try {
-    // Step 1: Geocode the location to get latitude and longitude
-    const { lat, lon } = await geocodeLocation(location);
-
-    // Step 2: Call Open-Meteo API for current weather
-    const url = `${WEATHER_API_URL}?latitude=${lat}&longitude=${lon}&current=temperature_2m,relative_humidity_2m,wind_speed_10m,precipitation_probability,weather_code&hourly=precipitation_probability&timezone=auto`;
-
-    const response = await fetch(url, {
-      headers: {
-        "User-Agent": "FarmWise/1.0"
-      }
-    });
-
-    if (!response.ok) {
-      throw new Error(`Weather API failed: ${response.status}`);
-    }
-
-    const data = await response.json();
-
-    // Step 3: Normalize the response
-    const normalized = normalizeWeatherData(data);
-
-    if (!normalized) {
-      throw new Error('Failed to normalize weather data');
-    }
-
-    return normalized;
-  } catch (error) {
-    throw new Error(`Weather service error: ${error.message}`, { cause: error });
+  const cacheKey = `current::${location.trim().toLowerCase()}`;
+  const hit = weatherResponseCache.get(cacheKey);
+  if (hit && hit.expiresAt > Date.now()) {
+    return hit.data;
   }
+  if (inflightWeather.has(cacheKey)) {
+    return inflightWeather.get(cacheKey);
+  }
+
+  const task = (async () => {
+    try {
+      const { lat, lon } = await geocodeLocation(location);
+      const url = `${WEATHER_API_URL}?latitude=${lat}&longitude=${lon}&current=temperature_2m,relative_humidity_2m,wind_speed_10m,precipitation_probability,weather_code&hourly=precipitation_probability&timezone=auto`;
+
+      const response = await fetch(url, {
+        headers: {
+          "User-Agent": "FarmWise/1.0"
+        }
+      });
+
+      if (!response.ok) {
+        throw new Error(`Weather API failed: ${response.status}`);
+      }
+
+      const data = await response.json();
+      const normalized = normalizeWeatherData(data);
+
+      if (!normalized) {
+        throw new Error('Failed to normalize weather data');
+      }
+
+      weatherResponseCache.set(cacheKey, {
+        data: normalized,
+        expiresAt: Date.now() + WEATHER_CACHE_TTL_MS,
+      });
+      return normalized;
+    } catch (error) {
+      throw new Error(`Weather service error: ${error.message}`, { cause: error });
+    } finally {
+      inflightWeather.delete(cacheKey);
+    }
+  })();
+
+  inflightWeather.set(cacheKey, task);
+  return task;
 }
 
 /**
@@ -168,48 +196,68 @@ export async function getWeatherForecast(location, days = 5) {
     throw new Error('Location is empty');
   }
   const safeDays = Math.min(Math.max(Number(days) || 5, 1), 7);
-
-  try {
-    const { lat, lon } = await geocodeLocation(location);
-
-    const url = `${WEATHER_API_URL}?latitude=${lat}&longitude=${lon}&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,wind_speed_10m_max&timezone=auto&forecast_days=${safeDays}`;
-
-    const response = await fetch(url, {
-      headers: { "User-Agent": "FarmWise/1.0" }
-    });
-
-    if (!response.ok) {
-      throw new Error(`Weather API failed: ${response.status}`);
-    }
-
-    const data = await response.json();
-    const daily = data.daily;
-    if (!daily || !daily.time || daily.time.length === 0) {
-      throw new Error('No forecast data available');
-    }
-
-    const daysList = daily.time.map((date, index) => {
-      const code = daily.weather_code[index];
-      const condition = WEATHER_CODE_MAP[code] || "अज्ञात";
-      return {
-        date,
-        dateHi: formatForecastDate(date),
-        condition,
-        tempMax: Math.round(daily.temperature_2m_max[index]),
-        tempMin: Math.round(daily.temperature_2m_min[index]),
-        rainChance: Math.round(daily.precipitation_probability_max[index] || 0),
-        windSpeed: Math.round(daily.wind_speed_10m_max[index])
-      };
-    });
-
-    return {
-      location,
-      days: daysList,
-      count: daysList.length
-    };
-  } catch (error) {
-    throw new Error(`Weather forecast error: ${error.message}`, { cause: error });
+  const cacheKey = `forecast::${safeDays}::${location.trim().toLowerCase()}`;
+  const hit = weatherResponseCache.get(cacheKey);
+  if (hit && hit.expiresAt > Date.now()) {
+    return hit.data;
   }
+  if (inflightWeather.has(cacheKey)) {
+    return inflightWeather.get(cacheKey);
+  }
+
+  const task = (async () => {
+    try {
+      const { lat, lon } = await geocodeLocation(location);
+
+      const url = `${WEATHER_API_URL}?latitude=${lat}&longitude=${lon}&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,wind_speed_10m_max&timezone=auto&forecast_days=${safeDays}`;
+
+      const response = await fetch(url, {
+        headers: { "User-Agent": "FarmWise/1.0" }
+      });
+
+      if (!response.ok) {
+        throw new Error(`Weather API failed: ${response.status}`);
+      }
+
+      const data = await response.json();
+      const daily = data.daily;
+      if (!daily || !daily.time || daily.time.length === 0) {
+        throw new Error('No forecast data available');
+      }
+
+      const daysList = daily.time.map((date, index) => {
+        const code = daily.weather_code[index];
+        const condition = WEATHER_CODE_MAP[code] || "अज्ञात";
+        return {
+          date,
+          dateHi: formatForecastDate(date),
+          condition,
+          tempMax: Math.round(daily.temperature_2m_max[index]),
+          tempMin: Math.round(daily.temperature_2m_min[index]),
+          rainChance: Math.round(daily.precipitation_probability_max[index] || 0),
+          windSpeed: Math.round(daily.wind_speed_10m_max[index])
+        };
+      });
+
+      const result = {
+        location,
+        days: daysList,
+        count: daysList.length
+      };
+      weatherResponseCache.set(cacheKey, {
+        data: result,
+        expiresAt: Date.now() + WEATHER_CACHE_TTL_MS,
+      });
+      return result;
+    } catch (error) {
+      throw new Error(`Weather forecast error: ${error.message}`, { cause: error });
+    } finally {
+      inflightWeather.delete(cacheKey);
+    }
+  })();
+
+  inflightWeather.set(cacheKey, task);
+  return task;
 }
 
 /**

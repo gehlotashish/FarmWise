@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import {
   MapPin,
   ArrowRight,
+  ChevronLeft,
   ChevronRight,
   Wind,
   Droplets,
@@ -13,6 +14,8 @@ import {
   Leaf,
   TrendingUp,
   TrendingDown,
+  CalendarClock,
+  Camera,
 } from "lucide-react";
 import heroImage from "../../assets/farmwise-hero.png";
 import { getCropAsset } from "./cropAssets";
@@ -44,6 +47,8 @@ function TopHeroSection({
   mandiSlides = [],
   mandiLoading,
   mandiError,
+  dueTodayCount = 0,
+  activeCropCount = 0,
   onNavigate,
 }) {
   const slides = useMemo(() => {
@@ -111,11 +116,48 @@ function TopHeroSection({
 
   const mandiCropLabel = activeMandi?.crop || "लहसुन";
   const mandiPlace = activeMandi?.market || activeMandi?.district || weatherLocation || "मंडी";
+  const mandiDateLabel = activeMandi?.arrivalDate
+    ? new Date(activeMandi.arrivalDate).toLocaleDateString("hi-IN", { day: "2-digit", month: "short" })
+    : "";
   const cropAsset = getCropAsset(mandiCropLabel);
+
+  const heroStatus = useMemo(() => {
+    if (dueTodayCount > 0) {
+      return {
+        text: `आज ${dueTodayCount} जरूरी कृषि कार्य देय हैं`,
+        cta: "कार्य देखें",
+        route: "/calendar",
+        Icon: CalendarClock,
+      };
+    }
+    if ((todayForecast?.rainChance || 0) >= 55) {
+      return {
+        text: `आज बारिश की संभावना (${todayForecast.rainChance}%)`,
+        cta: "मौसम सलाह लें",
+        route: "/ai",
+        state: { initialPrompt: "आज बारिश की संभावना है, मेरी फसल के लिए क्या सावधानी रखें?" },
+        Icon: CloudRain,
+      };
+    }
+    if (activeCropCount === 0) {
+      return {
+        text: "अपनी पहली फसल जोड़कर ट्रैक करें",
+        cta: "फसल जोड़ें",
+        route: "/crops",
+        Icon: Leaf,
+      };
+    }
+    return {
+      text: "फसल स्वास्थ्य जाँचें या सलाह लें",
+      cta: "AI Crop Doctor",
+      route: "/crop-doctor",
+      Icon: Camera,
+    };
+  }, [dueTodayCount, todayForecast?.rainChance, activeCropCount]);
 
   return (
     <section className="top-dashboard-grid" aria-label="मुख्य सारांश">
-      {/* CARD 1 – FARM HERO BANNER */}
+      {/* CARD 1 – SMART FARM HERO BANNER */}
       <div className="hero-banner-card">
         <img
           src={heroImage}
@@ -137,9 +179,22 @@ function TopHeroSection({
             ज्यादा लाभ
           </h2>
 
-          <span className="hero-leaf-badge bottom" aria-hidden="true">
-            <Leaf size={14} />
-          </span>
+          <div className="hero-smart-bar">
+            <span className="hero-smart-pill">
+              <heroStatus.Icon size={14} />
+              {heroStatus.text}
+            </span>
+            <button
+              type="button"
+              className="hero-smart-cta"
+              onClick={() =>
+                onNavigate(heroStatus.route, heroStatus.state ? { state: heroStatus.state } : undefined)
+              }
+            >
+              {heroStatus.cta}
+              <ArrowRight size={14} />
+            </button>
+          </div>
         </div>
       </div>
 
@@ -230,17 +285,40 @@ function TopHeroSection({
         <div className="mandi-hero-header">
           <div>
             <h2>आज का मंडी भाव</h2>
-            <p className="mandi-hero-location">({mandiPlace})</p>
+            <p className="mandi-hero-location">
+              ({mandiPlace}{mandiDateLabel ? ` • ${mandiDateLabel}` : ""})
+            </p>
           </div>
           <div className="mandi-header-right">
             {slides.length > 1 && (
-              <span className="mandi-slide-counter" aria-hidden="true">
-                {activeIndex + 1}/{slides.length}
-              </span>
+              <>
+                <button
+                  type="button"
+                  className="mandi-nav-btn"
+                  aria-label="पिछली फसल"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setSlideIndex((prev) => (prev - 1 + slides.length) % slides.length);
+                  }}
+                >
+                  <ChevronLeft size={14} />
+                </button>
+                <span className="mandi-slide-counter" aria-hidden="true">
+                  {activeIndex + 1}/{slides.length}
+                </span>
+                <button
+                  type="button"
+                  className="mandi-nav-btn"
+                  aria-label="अगली फसल"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setSlideIndex((prev) => (prev + 1) % slides.length);
+                  }}
+                >
+                  <ChevronRight size={14} />
+                </button>
+              </>
             )}
-            <span className="mandi-chevron" aria-hidden="true">
-              <ChevronRight size={18} />
-            </span>
           </div>
         </div>
 
@@ -251,27 +329,48 @@ function TopHeroSection({
         ) : !activeMandi ? (
           <p className="mandi-hero-status">फिलहाल कोई मंडी भाव उपलब्ध नहीं है</p>
         ) : (
-          <div key={`${activeMandi.id}-${activeIndex}`} className="mandi-hero-body mandi-slide-in">
-            {cropAsset.matched ? (
-              <img
-                src={cropAsset.image}
-                alt={mandiCropLabel}
-                className="mandi-crop-thumb"
-              />
-            ) : (
-              <div className="mandi-crop-thumb-fallback" aria-hidden="true">
-                {cropAsset.emoji}
+          <>
+            <div key={`${activeMandi.id}-${activeIndex}`} className="mandi-hero-body mandi-slide-in">
+              {cropAsset.matched ? (
+                <img
+                  src={cropAsset.image}
+                  alt={mandiCropLabel}
+                  className="mandi-crop-thumb"
+                />
+              ) : (
+                <div className="mandi-crop-thumb-fallback" aria-hidden="true">
+                  {cropAsset.emoji}
+                </div>
+              )}
+              <div className="mandi-hero-details">
+                <span className="mandi-crop-name">{mandiCropLabel}</span>
+                <strong className="mandi-crop-price">
+                  {formatPrice(activeMandi.modalPrice)}{" "}
+                  <small>/ क्विंटल</small>
+                </strong>
+                {renderMandiDelta()}
+              </div>
+            </div>
+
+            {slides.length > 1 && (
+              <div className="mandi-slide-dots" role="tablist" aria-label="मंडी स्लाइड चुनें">
+                {slides.map((item, idx) => (
+                  <button
+                    key={`${item.id}-${idx}`}
+                    type="button"
+                    role="tab"
+                    aria-selected={idx === activeIndex}
+                    aria-label={`${item.crop} भाव देखें`}
+                    className={`mandi-dot ${idx === activeIndex ? "active" : ""}`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setSlideIndex(idx);
+                    }}
+                  />
+                ))}
               </div>
             )}
-            <div className="mandi-hero-details">
-              <span className="mandi-crop-name">{mandiCropLabel}</span>
-              <strong className="mandi-crop-price">
-                {formatPrice(activeMandi.modalPrice)}{" "}
-                <small>/ क्विंटल</small>
-              </strong>
-              {renderMandiDelta()}
-            </div>
-          </div>
+          </>
         )}
       </div>
     </section>
