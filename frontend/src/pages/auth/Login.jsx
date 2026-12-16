@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Leaf, Mail, Phone, ArrowRight, ShieldCheck } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { requestOTP, requestMobileOTP, warmupBackend } from "../../services/api";
+import { getCurrentFarmerId, getToken, isTokenExpired, requestOTP, requestMobileOTP, warmupBackend } from "../../services/api";
 import "./Login.css";
 
 function formatOtpRequestError(err, authMethod = "email") {
@@ -76,12 +76,26 @@ function Login() {
   const redirectTo = location.state?.from || localStorage.getItem("farmwise_redirect_after_login");
 
   useEffect(() => {
+    if (getToken() && !isTokenExpired() && getCurrentFarmerId()) {
+      const targetPath =
+        typeof redirectTo === "string"
+          ? redirectTo
+          : redirectTo?.pathname;
+      const safeTarget =
+        typeof targetPath === "string" &&
+        targetPath.startsWith("/") &&
+        !["/login", "/otp"].some((p) => targetPath.startsWith(p))
+          ? targetPath
+          : "/";
+      navigate(safeTarget, { replace: true });
+      return undefined;
+    }
     isMountedRef.current = true;
     warmupBackend();
     return () => {
       isMountedRef.current = false;
     };
-  }, []);
+  }, [navigate, redirectTo]);
 
   useEffect(() => {
     if (!loading) return;

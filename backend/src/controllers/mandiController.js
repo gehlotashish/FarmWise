@@ -9,8 +9,8 @@ import {
 const resolveMandiErrorStatus = (error) => {
   const msg = (error?.message || '').toLowerCase();
   if (msg.includes('not configured')) return 503;
-  if (msg.includes('timed out') || msg.includes('request failed')) return 502;
-  if (msg.includes('authentication')) return 401;
+  // Upstream mandi API authentication failures are gateway issues, not user session 401s
+  if (msg.includes('timed out') || msg.includes('request failed') || msg.includes('authentication')) return 502;
   if (msg.includes('rate limit')) return 429;
   return 500;
 };

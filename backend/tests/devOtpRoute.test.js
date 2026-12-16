@@ -17,6 +17,7 @@ let baseUrl;
 const farmerId = '507f1f77bcf86cd799439011';
 const farmerModel = {
   findOne: async () => ({ _id: farmerId, profileCompleted: false }),
+  findById: async (id) => (id === farmerId ? { _id: farmerId, name: 'Test Farmer', profileCompleted: true } : null),
 };
 
 before(async () => {
@@ -103,6 +104,30 @@ test('production does not expose devOtp and preserves 503 without email provider
   } finally {
     process.env.NODE_ENV = previousEnvironment;
   }
+});
+
+test('POST /api/auth/refresh issues a fresh token for an authenticated farmer and rejects missing token', async () => {
+  const unauthRes = await fetch(`${baseUrl}/api/auth/refresh`, { method: 'POST' });
+  assert.equal(unauthRes.status, 401);
+
+  const { generateToken } = await import('../src/services/authService.js');
+  const validToken = generateToken(farmerId);
+  const refreshRes = await fetch(`${baseUrl}/api/auth/refresh`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${validToken}` },
+  });
+  const refreshData = await refreshRes.json();
+  assert.equal(refreshRes.status, 200, JSON.stringify(refreshData));
+  assert.equal(refreshData.success, true);
+  assert.equal(refreshData.farmerId, farmerId);
+  assert.match(refreshData.token, /^[\w-]+\.[\w-]+\.[\w-]+$/);
+
+  const unknownToken = generateToken('507f1f77bcf86cd799439099');
+  const missingFarmerRes = await fetch(`${baseUrl}/api/auth/refresh`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${unknownToken}` },
+  });
+  assert.equal(missingFarmerRes.status, 401);
 });
 
 test('test helpers are inaccessible in a production Node process', async () => {

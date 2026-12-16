@@ -14,6 +14,7 @@ import Farmer from '../models/Farmer.js';
 import '../models/Field.js';
 import '../models/Crop.js';
 import { otpRequestLimiter, otpVerifyLimiter } from '../middleware/rateLimit.js';
+import { protect } from '../middleware/auth.js';
 import { validateEmail, validateMobile, validateOtp, handleValidationErrors } from '../middleware/validate.js';
 
 export const createAuthRouter = ({
@@ -394,6 +395,21 @@ export const createAuthRouter = ({
     } catch (error) {
       if (isDatabaseError(error)) return next(error);
       return res.status(401).json({ success: false, message: error.message });
+    }
+  });
+
+  // Refresh an active authenticated session and return a fresh long-lived JWT
+  authRouter.post('/refresh', protect, async (req, res, next) => {
+    try {
+      const farmer = await farmerModel.findById(req.user.id);
+      if (!farmer) {
+        return res.status(401).json({ success: false, message: 'Farmer account not found' });
+      }
+      const payload = await buildVerifyAuthResponse(farmer);
+      return res.json(payload);
+    } catch (error) {
+      if (isDatabaseError(error)) return next(error);
+      return next(error);
     }
   });
 

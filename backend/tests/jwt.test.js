@@ -29,10 +29,12 @@ after(() => {
   else process.env.JWT_SECRET = originalSecret;
 });
 
-test('JWT generates and verifies a valid token', () => {
+test('JWT generates and verifies a valid token with 30-day default lifetime', () => {
   const token = authService.generateToken('507f1f77bcf86cd799439011');
   const payload = authService.verifyToken(token);
   assert.equal(payload.id, '507f1f77bcf86cd799439011');
+  assert.ok(payload.exp && payload.iat);
+  assert.ok(payload.exp - payload.iat >= 29 * 24 * 60 * 60);
 });
 
 test('JWT rejects an invalid token', () => {

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Navigate, useLocation } from "react-router-dom";
-import { getCurrentFarmerId, getFarmerById, getToken, isTokenExpired } from "../services/api";
+import { getCurrentFarmerId, getFarmerById, getToken, isTokenExpired, refreshSessionToken } from "../services/api";
 import { getUserData, updateUserData } from "../utils/userData";
 
 const REDIRECT_KEY = "farmwise_redirect_after_login";
@@ -74,6 +74,15 @@ function ProtectedRoute({ children, mode = "dashboard" }) {
     window.addEventListener("farmwise:session-expired", handleSessionExpired);
     return () => window.removeEventListener("farmwise:session-expired", handleSessionExpired);
   }, [location.pathname]);
+
+  useEffect(() => {
+    if (tokenInvalid || !farmerId) return;
+    refreshSessionToken().then((refreshed) => {
+      if (refreshed?.profile) {
+        updateUserData({ profile: refreshed.profile, farmerId: refreshed.farmerId || farmerId });
+      }
+    });
+  }, [tokenInvalid, farmerId]);
 
   useEffect(() => {
     if (tokenInvalid || !farmerId || cachedCompleted) {

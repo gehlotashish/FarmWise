@@ -24,25 +24,27 @@ const getToken = () => {
 
 export { getToken };
 
+export const getTokenRemainingMs = () => {
+  const token = getToken();
+  if (!token) return 0;
+  try {
+    const payload = token.split('.')[1];
+    if (!payload) return 0;
+    const normalized = payload.replace(/-/g, '+').replace(/_/g, '/');
+    const decoded = atob(normalized.padEnd(Math.ceil(normalized.length / 4) * 4, '='));
+    const { exp } = JSON.parse(decoded);
+    if (!exp) return Number.POSITIVE_INFINITY;
+    return Math.max(0, exp * 1000 - Date.now());
+  } catch {
+    return 0;
+  }
+};
+
 /**
  * Check if the stored JWT token is expired (without verifying signature).
  * Returns true if token is missing or expired.
  */
-export const isTokenExpired = () => {
-  const token = getToken();
-  if (!token) return true;
-  try {
-    const payload = token.split('.')[1];
-    if (!payload) return true;
-    const normalized = payload.replace(/-/g, '+').replace(/_/g, '/');
-    const decoded = atob(normalized.padEnd(Math.ceil(normalized.length / 4) * 4, '='));
-    const { exp } = JSON.parse(decoded);
-    if (!exp) return false; // No expiration claim - assume valid
-    return Date.now() >= exp * 1000;
-  } catch {
-    return true;
-  }
-};
+export const isTokenExpired = () => getTokenRemainingMs() <= 0;
 
 const DEFAULT_TIMEOUT_MS = 35000;
 const AI_REQUEST_TIMEOUT_MS = 75000;
@@ -131,7 +133,11 @@ export const request = async (path, options = {}) => {
 
     const data = await response.json().catch(() => ({}));
     if (!response.ok) {
-      if (response.status === 401 && !path.startsWith('/api/auth/')) {
+      if (
+        response.status === 401
+        && !path.startsWith('/api/auth/')
+        && !path.startsWith('/api/mandi/')
+      ) {
         try {
           localStorage.removeItem('farmwise_token');
           localStorage.removeItem('farmwise_user');
@@ -277,7 +283,9 @@ export const verifyOTP = async (email, otp) => {
     body: JSON.stringify({ email, otp }),
   });
   try {
-    localStorage.setItem('farmwise_token', data.token);
+    if (data?.token) {
+      localStorage.setItem('farmwise_token', data.token);
+    }
   } catch {
     // Storage may be unavailable; the caller still receives the response.
   }
@@ -290,11 +298,60 @@ export const verifyMobileOTP = async (mobile, otp) => {
     body: JSON.stringify({ mobile, otp }),
   });
   try {
-    localStorage.setItem('farmwise_token', data.token);
+    if (data?.token) {
+      localStorage.setItem('farmwise_token', data.token);
+    }
   } catch {
     // Storage may be unavailable; the caller still receives the response.
   }
   return data;
+};
+
+const REFRESH_IF_UNDER_MS = 20 * 24 * 60 * 60 * 1000; // Refresh silently when < 20 days remain
+let inflightRefreshPromise = null;
+
+export const refreshSessionToken = async ({ force = false } = {}) => {
+  const token = getToken();
+  if (!token || isTokenExpired()) return null;
+
+  const remainingMs = getTokenRemainingMs();
+  if (!force && remainingMs > REFRESH_IF_UNDER_MS) {
+    return { skipped: true };
+  }
+
+  if (!inflightRefreshPromise) {
+    inflightRefreshPromise = request('/api/auth/refresh', {
+      method: 'POST',
+      timeoutMs: 15000,
+    })
+      .then((data) => {
+        if (data?.token) {
+          try {
+            localStorage.setItem('farmwise_token', data.token);
+          } catch {
+            // Storage may be unavailable
+          }
+        }
+        return data;
+      })
+      .catch((err) => {
+        if (err?.status === 401) {
+          try {
+            localStorage.removeItem('farmwise_token');
+            localStorage.removeItem('farmwise_user');
+            window.dispatchEvent(new CustomEvent('farmwise:session-expired'));
+          } catch {
+            // Ignore storage errors
+          }
+        }
+        return null;
+      })
+      .finally(() => {
+        inflightRefreshPromise = null;
+      });
+  }
+
+  return inflightRefreshPromise;
 };
 
 export const createFarmer = (farmerData) => request('/api/farmer/profile', { method: 'POST', body: JSON.stringify(farmerData) });
