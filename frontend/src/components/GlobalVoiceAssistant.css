@@ -14,7 +14,7 @@
   height: 58px;
   border-radius: 999px;
   border: 2px solid #ffffff;
-  background: linear-gradient(135deg, #237a45 0%, #174d32 100%);
+  background: linear-gradient(135deg, var(--primary-green, #15803D) 0%, var(--deep-emerald, #163A2B) 100%);
   color: #ffffff;
   display: inline-flex;
   align-items: center;
@@ -73,7 +73,7 @@
   justify-content: space-between;
   gap: 8px;
   padding: 14px 16px;
-  background: linear-gradient(135deg, #174d32 0%, #237a45 100%);
+  background: linear-gradient(135deg, var(--deep-emerald, #163A2B) 0%, var(--primary-green, #15803D) 100%);
   color: #ffffff;
 }
 
@@ -135,7 +135,7 @@
 
 .fw-voice-lang-toggle button.active {
   background: #ffffff;
-  color: #174d32;
+  color: var(--deep-emerald, #163A2B);
 }
 
 .fw-voice-close-btn {
@@ -190,8 +190,8 @@
   height: 50px;
   border-radius: 999px;
   border: none;
-  background: #eaf5ec;
-  color: #237a45;
+  background: var(--light-green, #E8F5EC);
+  color: var(--primary-green, #15803D);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -205,7 +205,7 @@
 }
 
 .fw-voice-mic-circle.is-listening {
-  background: #237a45;
+  background: var(--primary-green, #15803D);
   color: #ffffff;
   animation: fw-voice-pulse 1.3s infinite ease-in-out;
 }
@@ -249,7 +249,7 @@
   gap: 5px;
   font-size: 11.5px;
   font-weight: 700;
-  color: #237a45;
+  color: var(--primary-green, #15803D);
   margin-bottom: 4px;
 }
 
@@ -280,8 +280,8 @@
   align-items: center;
   gap: 4px;
   border: 1px solid #cfe3d2;
-  background: #eaf5ec;
-  color: #174d32;
+  background: var(--light-green, #E8F5EC);
+  color: var(--deep-emerald, #163A2B);
   border-radius: 999px;
   padding: 4px 10px;
   font-size: 12px;
@@ -314,7 +314,7 @@
   border: 1px solid #e1ebe2;
   border-radius: 12px;
   font-size: 13px;
-  color: #237a45;
+  color: var(--primary-green, #15803D);
 }
 
 .fw-spin {
@@ -343,7 +343,7 @@
 .fw-voice-chip {
   border: 1px solid #d5e5d7;
   background: #ffffff;
-  color: #174d32;
+  color: var(--deep-emerald, #163A2B);
   border-radius: 999px;
   padding: 6px 11px;
   font-size: 12px;
@@ -353,8 +353,8 @@
 }
 
 .fw-voice-chip:hover {
-  background: #eaf5ec;
-  border-color: #237a45;
+  background: var(--light-green, #E8F5EC);
+  border-color: var(--primary-green, #15803D);
 }
 
 .fw-voice-popup-footer {
@@ -384,7 +384,7 @@
 }
 
 .fw-voice-text-form input:focus {
-  border-color: #237a45;
+  border-color: var(--primary-green, #15803D);
   background: #ffffff;
 }
 
@@ -395,7 +395,7 @@
   line-height: 1;
   border-radius: 999px;
   border: none;
-  background: #237a45;
+  background: var(--primary-green, #15803D);
   color: #ffffff;
   display: inline-flex;
   align-items: center;
@@ -419,7 +419,7 @@
 .fw-voice-link-btn {
   border: none;
   background: transparent;
-  color: #237a45;
+  color: var(--primary-green, #15803D);
   font-size: 12.5px;
   font-weight: 600;
   display: inline-flex;

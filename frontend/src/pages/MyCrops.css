@@ -142,8 +142,8 @@
 }
 
 .crop-rotation-card {
-  background: linear-gradient(135deg, #EAF5EC 0%, #F4FAF5 100%);
-  border-color: #CCE4D0;
+  background: linear-gradient(135deg, var(--light-green, #E8F5EC) 0%, #F4FAF5 100%);
+  border-color: var(--accent-border, rgba(21, 128, 61, 0.22));
 }
 
 .crop-rotation-head {

@@ -9,11 +9,14 @@ import {
   CloudRain,
   Settings,
   AlertTriangle,
+  MapPin,
+  ChevronRight,
+  Home as HomeIcon,
 } from "lucide-react";
-import { useState, useRef, useEffect, useCallback } from "react";
+import { useState, useRef, useEffect, useCallback, useMemo } from "react";
 import "./Header.css";
 import { logout, getUserData } from "../utils/userData";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import {
   getCurrentFarmerId,
   getCropsByFarmerId,
@@ -23,6 +26,45 @@ import {
 } from "../services/api";
 import { getAllTaskConfigs } from "../services/taskConfigService";
 import { getCurrentWeather } from "../services/weatherService";
+
+const ROUTE_TITLES = {
+  "/": "डैशबोर्ड",
+  "/crops": "मेरी फसल",
+  "/fields": "मेरे खेत",
+  "/calendar": "फसल कैलेंडर",
+  "/profit": "लाभ योजना",
+  "/mandi": "मंडी भाव",
+  "/ai": "AI सहायक",
+  "/crop-doctor": "AI Crop Doctor",
+  "/schemes": "सरकारी योजनाएँ",
+  "/settings": "सेटिंग्स",
+  "/help": "सहायता केंद्र",
+};
+
+const getTimeGreeting = (hour) => {
+  if (hour >= 4 && hour < 12) return "सुप्रभात";
+  if (hour >= 16 && hour < 21) return "शुभ संध्या";
+  return "नमस्ते";
+};
+
+const getTodayHindiLabel = () => {
+  try {
+    return new Intl.DateTimeFormat("hi-IN", {
+      weekday: "short",
+      day: "numeric",
+      month: "short",
+    }).format(new Date());
+  } catch {
+    return "";
+  }
+};
+
+const getInitials = (name) => {
+  const parts = String(name || "").trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return "";
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+};
 
 const getCropAgeDays = (sowingDate) => {
   if (!sowingDate) return null;
@@ -37,11 +79,26 @@ const getCropAgeDays = (sowingDate) => {
 
 function Header({ onMenuClick }) {
   const navigate = useNavigate();
+  const { pathname } = useLocation();
   const userData = getUserData();
   const farmerId = getCurrentFarmerId();
-  const rawName = userData?.profile?.name ?? "";
-  const displayName = rawName ? `${rawName.trim()} जी` : "किसान जी";
+  const rawName = String(userData?.profile?.name ?? "").trim();
+  const displayName = rawName ? `${rawName} जी` : "किसान जी";
+  const initials = getInitials(rawName);
+  const isHome = pathname === "/";
+  const currentSection = ROUTE_TITLES[pathname] || "फार्म पोर्टल";
+  const greetingWord = useMemo(() => getTimeGreeting(new Date().getHours()), []);
+  const todayLabel = useMemo(() => getTodayHindiLabel(), []);
 
+  const profileLocation = useMemo(
+    () =>
+      [userData?.profile?.district, userData?.profile?.state].filter(Boolean).join(", ") ||
+      userData?.profile?.location?.trim() ||
+      "",
+    [userData?.profile?.district, userData?.profile?.state, userData?.profile?.location]
+  );
+
+  const [locationLabel, setLocationLabel] = useState(profileLocation);
   const [showNotifications, setShowNotifications] = useState(false);
   const [showProfileMenu, setShowProfileMenu] = useState(false);
   const [notifications, setNotifications] = useState([]);
@@ -113,9 +170,11 @@ function Header({ onMenuClick }) {
       // 2. Live weather alert for farmer's field/profile location
       const locationStr =
         fields[0]?.location?.trim() ||
-        [userData?.profile?.district, userData?.profile?.state].filter(Boolean).join(", ") ||
-        userData?.profile?.location?.trim() ||
-        "";
+        profileLocation;
+
+      if (locationStr) {
+        setLocationLabel(locationStr);
+      }
 
       if (locationStr && notifPrefs.weatherAlerts !== false) {
         try {
@@ -163,7 +222,7 @@ function Header({ onMenuClick }) {
     } finally {
       setNotifLoading(false);
     }
-  }, [farmerId, userData?.profile?.district, userData?.profile?.state, userData?.profile?.location]);
+  }, [farmerId, profileLocation]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -212,7 +271,7 @@ function Header({ onMenuClick }) {
   };
 
   return (
-    <header className="top-header">
+    <header className={`top-header ${isHome ? "" : "top-header-compact"}`}>
       <div className="header-left">
         <button
           type="button"
@@ -223,10 +282,51 @@ function Header({ onMenuClick }) {
           <Menu size={22} />
         </button>
 
-        <div className="greeting">
-          <h1>नमस्ते, {displayName} 👋</h1>
-          <p>आपके खेत और फसल की पूरी जानकारी यहाँ उपलब्ध है</p>
-        </div>
+        {isHome ? (
+          <div className="greeting">
+            <h1>
+              <span className="greeting-salutation">{greetingWord},</span>{" "}
+              <span className="greeting-name">{displayName}</span>{" "}
+              <span className="greeting-wave" aria-hidden="true">👋</span>
+            </h1>
+            <div className="greeting-meta">
+              <p className="greeting-subtitle">आपके खेत, फसल और मंडी की ताज़ा जानकारी</p>
+              <div className="greeting-chips">
+                {todayLabel && (
+                  <span className="header-meta-chip">
+                    <CalendarDays size={13} />
+                    <span>{todayLabel}</span>
+                  </span>
+                )}
+                {locationLabel && (
+                  <span className="header-meta-chip">
+                    <MapPin size={13} />
+                    <span>{locationLabel}</span>
+                  </span>
+                )}
+              </div>
+            </div>
+          </div>
+        ) : (
+          <nav className="header-breadcrumb" aria-label="पेज नेविगेशन">
+            <button
+              type="button"
+              className="breadcrumb-home-btn"
+              onClick={() => navigate("/")}
+            >
+              <HomeIcon size={14} />
+              <span>डैशबोर्ड</span>
+            </button>
+            <ChevronRight size={14} className="breadcrumb-sep" aria-hidden="true" />
+            <span className="breadcrumb-current">{currentSection}</span>
+            {locationLabel && (
+              <span className="header-meta-chip header-meta-chip-compact">
+                <MapPin size={12} />
+                <span>{locationLabel}</span>
+              </span>
+            )}
+          </nav>
+        )}
       </div>
 
       <div className="header-right">
@@ -301,13 +401,16 @@ function Header({ onMenuClick }) {
         <div className="profile-wrapper" ref={profileRef}>
           <button
             type="button"
-            className="header-icon-btn header-profile-avatar"
+            className="header-profile-pill"
             onClick={handleToggleProfileMenu}
             aria-label="प्रोफ़ाइल मेनू"
             aria-expanded={showProfileMenu}
             title={displayName}
           >
-            <UserCircle size={24} strokeWidth={1.8} />
+            <span className="header-avatar-badge">
+              {initials ? initials : <UserCircle size={20} strokeWidth={1.8} />}
+            </span>
+            <span className="header-profile-name">{displayName}</span>
           </button>
 
           {showProfileMenu && (

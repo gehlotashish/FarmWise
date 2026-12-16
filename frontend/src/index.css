@@ -13,36 +13,38 @@
 :root {
   --devanagari-font: 'Noto Sans Devanagari', 'Mukta', 'Segoe UI', Arial, sans-serif;
 
-  /* Exact Agri-Tech Palette Tokens */
-  --bg-alabaster: #F7F9F7;
+  /* Kisan Forest & Warm Harvest Palette */
+  --bg-alabaster: #F6F8F6;
   --bg-surface: #FFFFFF;
-  --deep-emerald: #0b8150;
-  --sage-mint: #D8F3DC;
-  --terracotta-amber: #E07A22;
-  --terracotta-amber-hover: #C86716;
-  --border-subtle: rgba(27, 67, 50, 0.1);
+  --deep-emerald: #163A2B;
+  --sidebar-bg: #163A2B;
+  --sage-mint: #E8F5EC;
+  --terracotta-amber: #D97706;
+  --terracotta-amber-hover: #B45309;
+  --weather-gradient: linear-gradient(135deg, #1B4332 0%, #2D6A4F 100%);
+  --border-subtle: rgba(22, 58, 43, 0.11);
 
   /* Core Theme Tokens */
-  --primary-green: var(--deep-emerald);
-  --dark-green: var(--deep-emerald);
+  --primary-green: #15803D;
+  --dark-green: #166534;
   --accent-green: #2D6A4F;
   --light-green: var(--sage-mint);
   --bg-page: var(--bg-alabaster);
   --bg-card: var(--bg-surface);
-  --text-primary: #1F2937;
-  --text-secondary: #52606D;
+  --text-primary: #1E293B;
+  --text-secondary: #475569;
   --border-color: var(--border-subtle);
 
   /* Compatibility Aliases */
-  --accent: var(--deep-emerald);
-  --accent-hover: #143326;
+  --accent: var(--primary-green);
+  --accent-hover: #14532D;
   --accent-bg: var(--sage-mint);
-  --accent-border: rgba(27, 67, 50, 0.18);
+  --accent-border: rgba(21, 128, 61, 0.22);
   --border: var(--border-subtle);
 
   /* Status Colors */
   --success: #15803D;
-  --success-bg: #EAF5EC;
+  --success-bg: #E8F5EC;
   --warning: #B45309;
   --warning-bg: #FEF3C7;
   --danger: #B91C1C;
@@ -55,9 +57,9 @@
   --radius-sm: 10px;
   --radius-md: 12px;
   --radius-lg: 16px;
-  --shadow-sm: 0 2px 8px rgba(23, 77, 50, 0.04);
-  --shadow: 0 4px 16px rgba(23, 77, 50, 0.06);
-  --shadow-lg: 0 10px 28px rgba(23, 77, 50, 0.1);
+  --shadow-sm: 0 2px 8px rgba(22, 58, 43, 0.04);
+  --shadow: 0 4px 16px rgba(22, 58, 43, 0.06);
+  --shadow-lg: 0 10px 28px rgba(22, 58, 43, 0.1);
 }
 
 /* Shared inline feedback banners for forms & auth */

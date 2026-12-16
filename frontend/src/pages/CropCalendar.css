@@ -142,7 +142,7 @@
 }
 
 .cal-week-pill.water { background: #DBEAFE; color: #1D4ED8; }
-.cal-week-pill.fertilizer { background: #EAF5EC; color: #15803D; }
+.cal-week-pill.fertilizer { background: var(--light-green, #E8F5EC); color: var(--primary-green, #15803D); }
 .cal-week-pill.inspection { background: #CCFBF1; color: #0F766E; }
 .cal-week-pill.pest { background: #FEF3C7; color: #B45309; }
 .cal-week-pill.weed { background: #ECFCCB; color: #4D7C0F; }

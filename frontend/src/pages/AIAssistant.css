@@ -355,9 +355,9 @@
   align-items: center;
   gap: 8px;
   padding: 8px 20px;
-  background: #eaf5ec;
-  border-top: 1px solid #cce3d0;
-  color: #174d32;
+  background: var(--light-green, #E8F5EC);
+  border-top: 1px solid var(--accent-border, rgba(21, 128, 61, 0.22));
+  color: var(--deep-emerald, #163A2B);
   font-size: 13px;
   font-weight: 600;
 }

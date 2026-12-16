@@ -35,13 +35,13 @@
 }
 
 .mandi-preset-chip:hover {
-  border-color: #237a45;
-  color: #237a45;
+  border-color: var(--primary-green, #15803D);
+  color: var(--primary-green, #15803D);
 }
 
 .mandi-preset-chip.active {
-  background: #237a45;
-  border-color: #237a45;
+  background: var(--primary-green, #15803D);
+  border-color: var(--primary-green, #15803D);
   color: #ffffff;
 }
 

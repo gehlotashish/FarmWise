@@ -228,8 +228,8 @@
 }
 
 .fw-summary-card.highlight {
-  background: var(--sage-mint, #D8F3DC);
-  border-color: rgba(27, 67, 50, 0.16);
+  background: var(--sage-mint, #E8F5EC);
+  border-color: rgba(22, 58, 43, 0.16);
 }
 
 .fw-summary-icon {
@@ -243,13 +243,13 @@
 
 .fw-summary-icon.green,
 .fw-summary-icon.dark {
-  background: var(--sage-mint, #D8F3DC);
-  color: var(--deep-emerald, #1B4332);
+  background: var(--sage-mint, #E8F5EC);
+  color: var(--deep-emerald, #163A2B);
 }
 
 .fw-summary-icon.amber {
-  background: var(--sage-mint, #D8F3DC);
-  color: var(--deep-emerald, #1B4332);
+  background: var(--warning-bg, #FEF3C7);
+  color: var(--warning, #B45309);
 }
 
 .fw-summary-icon.blue {
