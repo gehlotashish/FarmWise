@@ -393,38 +393,41 @@ function Home() {
     };
   }, [userData?.profile?.state]);
 
-  // Pick featured mandi item relevant to the farmer's current crop or district
-  const featuredMandi = useMemo(() => {
-    if (!mandiPrices.length) return null;
+  // Build ordered slideshow list of distinct crops (prioritizing farmer's active crop/district first)
+  const featuredMandiSlides = useMemo(() => {
+    const valid = mandiPrices.filter((item) => item && item.crop && Number.isFinite(Number(item.modalPrice)));
+    if (!valid.length) return [];
     const districtRaw = userData?.profile?.district || "";
     const district = normalizeMandiDistrictName(districtRaw).toLowerCase() || districtRaw.toLowerCase();
     const cropName = currentCrop?.crop;
-    if (cropName) {
-      const aliases = CROP_MANDI_ALIASES[cropName] || [cropName.toLowerCase()];
-      const districtCropMatch = district
-        ? mandiPrices.find(
-            (item) =>
-              (String(item.district || "").toLowerCase().includes(district) ||
-                String(item.market || "").toLowerCase().includes(district)) &&
-              aliases.some((alias) => String(item.crop || "").toLowerCase().includes(alias))
-          )
-        : null;
-      if (districtCropMatch) return districtCropMatch;
-      const cropMatch = mandiPrices.find((item) =>
-        aliases.some((alias) => String(item.crop || "").toLowerCase().includes(alias))
+    const aliases = cropName ? (CROP_MANDI_ALIASES[cropName] || [cropName.toLowerCase()]) : [];
+
+    const scoreItem = (item) => {
+      const inDist = district && (
+        String(item.district || "").toLowerCase().includes(district) ||
+        String(item.market || "").toLowerCase().includes(district)
       );
-      if (cropMatch) return cropMatch;
+      const matchesCrop = aliases.length > 0 && aliases.some((a) => String(item.crop || "").toLowerCase().includes(a));
+      if (inDist && matchesCrop) return 4;
+      if (matchesCrop) return 3;
+      if (inDist) return 2;
+      return 1;
+    };
+
+    const sorted = [...valid].sort((a, b) => scoreItem(b) - scoreItem(a));
+    const seenCrops = new Set();
+    const slides = [];
+    for (const item of sorted) {
+      const cropKey = String(item.crop || "").trim().toLowerCase();
+      if (seenCrops.has(cropKey)) continue;
+      seenCrops.add(cropKey);
+      slides.push(item);
+      if (slides.length >= 10) break;
     }
-    if (district) {
-      const locMatch = mandiPrices.find(
-        (item) =>
-          String(item.district || "").toLowerCase().includes(district) ||
-          String(item.market || "").toLowerCase().includes(district)
-      );
-      if (locMatch) return locMatch;
-    }
-    return mandiPrices[0];
+    return slides;
   }, [mandiPrices, currentCrop?.crop, userData?.profile?.district]);
+
+  const featuredMandi = featuredMandiSlides[0] || mandiPrices[0] || null;
 
   // Build upcoming activities (next 7 days prioritized) from API task configs
   const upcomingActivities = useMemo(() => {
@@ -634,6 +637,7 @@ function Home() {
         weatherLoading={weatherLoading}
         weatherError={weatherError}
         featuredMandi={featuredMandi}
+        mandiSlides={featuredMandiSlides}
         mandiLoading={mandiLoading}
         mandiError={mandiError}
         onNavigate={navigate}

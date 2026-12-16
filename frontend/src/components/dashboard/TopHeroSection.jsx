@@ -1,3 +1,4 @@
+import { useEffect, useMemo, useState } from "react";
 import {
   MapPin,
   ArrowRight,
@@ -14,7 +15,7 @@ import {
   TrendingDown,
 } from "lucide-react";
 import heroImage from "../../assets/farmwise-hero.png";
-import { getCropThumbnail } from "./cropAssets";
+import { getCropAsset } from "./cropAssets";
 
 const renderWeatherSymbol = (condition = "", rainChance = 0) => {
   const c = String(condition).toLowerCase();
@@ -40,20 +41,40 @@ function TopHeroSection({
   weatherLoading,
   weatherError,
   featuredMandi,
+  mandiSlides = [],
   mandiLoading,
   mandiError,
   onNavigate,
 }) {
+  const slides = useMemo(() => {
+    if (Array.isArray(mandiSlides) && mandiSlides.length > 0) return mandiSlides;
+    return featuredMandi ? [featuredMandi] : [];
+  }, [mandiSlides, featuredMandi]);
+
+  const [slideIndex, setSlideIndex] = useState(0);
+  const [slideshowPaused, setSlideshowPaused] = useState(false);
+
+  useEffect(() => {
+    if (slides.length <= 1 || slideshowPaused) return undefined;
+    const timer = setInterval(() => {
+      setSlideIndex((prev) => (prev + 1) % slides.length);
+    }, 2000);
+    return () => clearInterval(timer);
+  }, [slides.length, slideshowPaused]);
+
+  const activeIndex = slides.length > 0 ? slideIndex % slides.length : 0;
+  const activeMandi = slides[activeIndex] || featuredMandi || null;
+
   const formatPrice = (val) => {
     if (val === null || val === undefined || Number.isNaN(Number(val))) return "—";
     return `₹${Number(val).toLocaleString("en-IN")}`;
   };
 
   const renderMandiDelta = () => {
-    if (!featuredMandi) return null;
-    const modal = Number(featuredMandi.modalPrice);
-    const min = Number(featuredMandi.minPrice);
-    const max = Number(featuredMandi.maxPrice);
+    if (!activeMandi) return null;
+    const modal = Number(activeMandi.modalPrice);
+    const min = Number(activeMandi.minPrice);
+    const max = Number(activeMandi.maxPrice);
 
     if (Number.isFinite(modal) && Number.isFinite(min) && min > 0 && modal > min) {
       const diff = Math.round(modal - min);
@@ -88,8 +109,9 @@ function TopHeroSection({
     return null;
   };
 
-  const mandiCropLabel = featuredMandi?.crop || "लहसुन";
-  const mandiPlace = featuredMandi?.market || featuredMandi?.district || weatherLocation || "मंडी";
+  const mandiCropLabel = activeMandi?.crop || "लहसुन";
+  const mandiPlace = activeMandi?.market || activeMandi?.district || weatherLocation || "मंडी";
+  const cropAsset = getCropAsset(mandiCropLabel);
 
   return (
     <section className="top-dashboard-grid" aria-label="मुख्य सारांश">
@@ -189,10 +211,12 @@ function TopHeroSection({
         </div>
       </div>
 
-      {/* CARD 3 – MANDI PRICE */}
+      {/* CARD 3 – MANDI PRICE SLIDESHOW */}
       <div
         className="mandi-hero-card"
         onClick={() => onNavigate("/mandi")}
+        onMouseEnter={() => setSlideshowPaused(true)}
+        onMouseLeave={() => setSlideshowPaused(false)}
         role="button"
         tabIndex={0}
         onKeyDown={(e) => {
@@ -208,28 +232,41 @@ function TopHeroSection({
             <h2>आज का मंडी भाव</h2>
             <p className="mandi-hero-location">({mandiPlace})</p>
           </div>
-          <span className="mandi-chevron" aria-hidden="true">
-            <ChevronRight size={18} />
-          </span>
+          <div className="mandi-header-right">
+            {slides.length > 1 && (
+              <span className="mandi-slide-counter" aria-hidden="true">
+                {activeIndex + 1}/{slides.length}
+              </span>
+            )}
+            <span className="mandi-chevron" aria-hidden="true">
+              <ChevronRight size={18} />
+            </span>
+          </div>
         </div>
 
         {mandiLoading ? (
           <p className="mandi-hero-status">मंडी भाव लोड हो रहे हैं...</p>
         ) : mandiError ? (
           <p className="mandi-hero-status error">मंडी भाव उपलब्ध नहीं हैं</p>
-        ) : !featuredMandi ? (
+        ) : !activeMandi ? (
           <p className="mandi-hero-status">फिलहाल कोई मंडी भाव उपलब्ध नहीं है</p>
         ) : (
-          <div className="mandi-hero-body">
-            <img
-              src={getCropThumbnail(mandiCropLabel)}
-              alt={mandiCropLabel}
-              className="mandi-crop-thumb"
-            />
+          <div key={`${activeMandi.id}-${activeIndex}`} className="mandi-hero-body mandi-slide-in">
+            {cropAsset.matched ? (
+              <img
+                src={cropAsset.image}
+                alt={mandiCropLabel}
+                className="mandi-crop-thumb"
+              />
+            ) : (
+              <div className="mandi-crop-thumb-fallback" aria-hidden="true">
+                {cropAsset.emoji}
+              </div>
+            )}
             <div className="mandi-hero-details">
               <span className="mandi-crop-name">{mandiCropLabel}</span>
               <strong className="mandi-crop-price">
-                {formatPrice(featuredMandi.modalPrice)}{" "}
+                {formatPrice(activeMandi.modalPrice)}{" "}
                 <small>/ क्विंटल</small>
               </strong>
               {renderMandiDelta()}
