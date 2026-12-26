@@ -19,6 +19,7 @@ import cropRecommendationRoutes from './routes/cropRecommendationRoutes.js';
 import settingsRoutes from './routes/settingsRoutes.js';
 import completedTaskRoutes from './routes/completedTaskRoutes.js';
 import schemeRoutes from './routes/schemeRoutes.js';
+import weatherRoutes from './routes/weatherRoutes.js';
 
 dotenv.config();
 
@@ -77,6 +78,7 @@ app.get('/api/health', async (req, res) => {
 });
 
 app.use(generalLimiter);
+app.use('/api/weather', weatherRoutes);
 
 // Ensure MongoDB connection is established before any API route runs (essential for Vercel serverless)
 app.use('/api', async (req, res, next) => {

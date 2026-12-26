@@ -149,7 +149,7 @@ function TopHeroSection({
     }
     return {
       text: "फसल स्वास्थ्य जाँचें या सलाह लें",
-      cta: "AI Crop Doctor",
+      cta: "AI फसल डॉक्टर",
       route: "/crop-doctor",
       Icon: Camera,
     };

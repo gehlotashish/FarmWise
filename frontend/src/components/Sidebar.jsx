@@ -56,7 +56,7 @@ function Sidebar({ isOpen = false, onClose }) {
     },
     {
       icon: Stethoscope,
-      label: "AI Crop Doctor",
+      label: "AI फसल डॉक्टर",
       path: "/crop-doctor",
     },
   ];

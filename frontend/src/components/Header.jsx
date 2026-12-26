@@ -35,7 +35,7 @@ const ROUTE_TITLES = {
   "/profit": "लाभ योजना",
   "/mandi": "मंडी भाव",
   "/ai": "AI सहायक",
-  "/crop-doctor": "AI Crop Doctor",
+  "/crop-doctor": "AI फसल डॉक्टर",
   "/schemes": "सरकारी योजनाएँ",
   "/settings": "सेटिंग्स",
   "/help": "सहायता केंद्र",
@@ -84,6 +84,7 @@ function Header({ onMenuClick }) {
   const farmerId = getCurrentFarmerId();
   const rawName = String(userData?.profile?.name ?? "").trim();
   const displayName = rawName ? `${rawName} जी` : "किसान जी";
+  const isDemoAccount = Boolean(userData?.isDemo || userData?.profile?.email === "demo@farmwise.in");
   const initials = getInitials(rawName);
   const isHome = pathname === "/";
   const currentSection = ROUTE_TITLES[pathname] || "फार्म पोर्टल";
@@ -304,6 +305,11 @@ function Header({ onMenuClick }) {
                     <span>{locationLabel}</span>
                   </span>
                 )}
+                {isDemoAccount && (
+                  <span className="header-meta-chip header-demo-badge">
+                    Demo Preview
+                  </span>
+                )}
               </div>
             </div>
           </div>
@@ -323,6 +329,11 @@ function Header({ onMenuClick }) {
               <span className="header-meta-chip header-meta-chip-compact">
                 <MapPin size={12} />
                 <span>{locationLabel}</span>
+              </span>
+            )}
+            {isDemoAccount && (
+              <span className="header-meta-chip header-demo-badge">
+                Demo Preview
               </span>
             )}
           </nav>
@@ -417,7 +428,7 @@ function Header({ onMenuClick }) {
             <div className="header-dropdown profile-dropdown" role="menu">
               <div className="dropdown-header">
                 <strong>{displayName}</strong>
-                <span>किसान खाता</span>
+                <span>{isDemoAccount ? "Demo किसान खाता" : "किसान खाता"}</span>
               </div>
               <button
                 type="button"

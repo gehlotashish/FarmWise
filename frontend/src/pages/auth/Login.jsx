@@ -1,7 +1,16 @@
 import { useEffect, useRef, useState } from "react";
-import { Leaf, Mail, Phone, ArrowRight, ShieldCheck } from "lucide-react";
+import { Leaf, Mail, Phone, ArrowRight, ShieldCheck, Sparkles } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { getCurrentFarmerId, getToken, isTokenExpired, requestOTP, requestMobileOTP, warmupBackend } from "../../services/api";
+import {
+  demoLogin,
+  getCurrentFarmerId,
+  getToken,
+  isTokenExpired,
+  requestOTP,
+  requestMobileOTP,
+  warmupBackend,
+} from "../../services/api";
+import { updateUserData } from "../../utils/userData";
 import "./Login.css";
 
 function formatOtpRequestError(err, authMethod = "email") {
@@ -68,6 +77,7 @@ function Login() {
   const [slowNotice, setSlowNotice] = useState("");
   const [cooldown, setCooldown] = useState(0);
   const [loading, setLoading] = useState(false);
+  const [demoLoading, setDemoLoading] = useState(false);
   const isSubmittingRef = useRef(false);
   const isMountedRef = useRef(true);
   const navigate = useNavigate();
@@ -195,6 +205,47 @@ function Login() {
       if (isMountedRef.current) {
         setSlowNotice("");
         setLoading(false);
+      }
+    }
+  };
+
+  const handleDemoLogin = async () => {
+    if (loading || demoLoading || isSubmittingRef.current) return;
+    isSubmittingRef.current = true;
+    setError("");
+    setSlowNotice("");
+    setCanProceedExistingOtp(false);
+    setDemoLoading(true);
+    try {
+      const response = await demoLogin();
+      if (!isMountedRef.current) return;
+      updateUserData({
+        email: response.profile?.email || "demo@farmwise.in",
+        farmerId: response.farmerId,
+        profile: response.profile,
+        hasExistingData: true,
+        isDemo: true,
+      });
+      const targetPath = typeof redirectTo === "string" ? redirectTo : redirectTo?.pathname;
+      const safeTarget =
+        typeof targetPath === "string" &&
+        targetPath.startsWith("/") &&
+        !["/login", "/otp", "/profile", "/onboarding"].some((p) => targetPath.startsWith(p))
+          ? targetPath
+          : "/";
+      try {
+        localStorage.removeItem("farmwise_redirect_after_login");
+      } catch {
+        // ignore storage errors
+      }
+      navigate(safeTarget, { replace: true });
+    } catch (err) {
+      if (!isMountedRef.current) return;
+      setError(err?.message || "Demo खाता खोलने में समस्या आई। कृपया पुनः प्रयास करें।");
+    } finally {
+      isSubmittingRef.current = false;
+      if (isMountedRef.current) {
+        setDemoLoading(false);
       }
     }
   };
@@ -346,7 +397,7 @@ function Login() {
             </button>
           )}
 
-          <button type="submit" className="login-button" disabled={loading || cooldown > 0}>
+          <button type="submit" className="login-button" disabled={loading || demoLoading || cooldown > 0}>
             {loading
               ? "OTP भेजा जा रहा है..."
               : cooldown > 0
@@ -354,6 +405,23 @@ function Login() {
                 : "OTP से आगे बढ़ें"}
             <ArrowRight size={18} />
           </button>
+
+          <div className="login-demo-divider" aria-hidden="true">
+            <span>या सीधे डैशबोर्ड देखें</span>
+          </div>
+
+          <button
+            type="button"
+            className="login-demo-button"
+            onClick={handleDemoLogin}
+            disabled={loading || demoLoading}
+          >
+            <Sparkles size={17} />
+            <span>{demoLoading ? "Demo डैशबोर्ड खुल रहा है..." : "Live Demo खाता खोलें (बिना OTP)"}</span>
+          </button>
+          <p className="login-demo-hint">
+            Recruiters व नए उपयोगकर्ताओं के लिए — पहले से भरे खेत, फसल और मंडी डेटा के साथ तुरंत प्रीव्यू।
+          </p>
 
           <p className="login-note">
             <ShieldCheck size={15} />

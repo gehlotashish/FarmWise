@@ -630,7 +630,7 @@ function Home() {
 
   const quickActions = [
     { icon: PlusCircle, label: "फसल जोड़ें", route: "/crops", tone: "green" },
-    { icon: Camera, label: "रोग जांच (Crop Doctor)", route: "/crop-doctor", tone: "amber" },
+    { icon: Camera, label: "AI फसल डॉक्टर", route: "/crop-doctor", tone: "amber" },
     { icon: Calculator, label: "लाभ योजना", route: "/profit", tone: "blue" },
     { icon: Landmark, label: "सरकारी योजनाएँ", route: "/schemes", tone: "dark" },
   ];

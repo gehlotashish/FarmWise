@@ -11,14 +11,19 @@ import { generateToken } from '../services/authService.js';
 import { sendOtpEmail, isEmailConfigured } from '../services/emailService.js';
 import { sendOtpSms, isSmsConfigured } from '../services/smsService.js';
 import Farmer from '../models/Farmer.js';
-import '../models/Field.js';
-import '../models/Crop.js';
+import Field from '../models/Field.js';
+import Crop from '../models/Crop.js';
+import Settings from '../models/Settings.js';
+import { ensureDemoFarmerData } from '../services/demoAccountService.js';
 import { otpRequestLimiter, otpVerifyLimiter } from '../middleware/rateLimit.js';
 import { protect } from '../middleware/auth.js';
 import { validateEmail, validateMobile, validateOtp, handleValidationErrors } from '../middleware/validate.js';
 
 export const createAuthRouter = ({
   farmerModel = Farmer,
+  fieldModel = Field,
+  cropModel = Crop,
+  settingsModel = Settings,
   emailSender = sendOtpEmail,
   smsSender = sendOtpSms,
 } = {}) => {
@@ -406,6 +411,29 @@ export const createAuthRouter = ({
         return res.status(401).json({ success: false, message: 'Farmer account not found' });
       }
       const payload = await buildVerifyAuthResponse(farmer);
+      return res.json(payload);
+    } catch (error) {
+      if (isDatabaseError(error)) return next(error);
+      return next(error);
+    }
+  });
+
+  // One-click demo login for recruiters / visitors (no OTP required)
+  authRouter.post('/demo-login', async (req, res, next) => {
+    if (process.env.DISABLE_DEMO_LOGIN === 'true') {
+      return res.status(403).json({ success: false, message: 'Demo login is currently disabled' });
+    }
+    try {
+      const farmer = await ensureDemoFarmerData({
+        farmerModel,
+        fieldModel,
+        cropModel,
+        settingsModel,
+      });
+      const payload = await buildVerifyAuthResponse(farmer, {
+        isDemo: true,
+        emailVerified: true,
+      });
       return res.json(payload);
     } catch (error) {
       if (isDatabaseError(error)) return next(error);

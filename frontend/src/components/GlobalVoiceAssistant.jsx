@@ -408,7 +408,7 @@ export default function GlobalVoiceAssistant() {
                 className="fw-voice-link-btn"
                 onClick={handleOpenCropDoctor}
               >
-                <Stethoscope size={14} /> Crop Doctor
+                <Stethoscope size={14} /> AI फसल डॉक्टर
               </button>
             </div>
           </footer>

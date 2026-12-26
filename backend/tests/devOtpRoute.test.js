@@ -130,6 +130,74 @@ test('POST /api/auth/refresh issues a fresh token for an authenticated farmer an
   assert.equal(missingFarmerRes.status, 401);
 });
 
+test('POST /api/auth/demo-login seeds demo farmer data and returns completed JWT session', async () => {
+  const { createAuthRouter } = await import('../src/routes/authRoutes.js');
+  const demoId = '507f1f77bcf86cd799439022';
+  let savedFarmer = null;
+  const savedFields = [];
+  const savedCrops = [];
+  let savedSettings = null;
+
+  const demoApp = express();
+  demoApp.use(express.json());
+  demoApp.use('/api/auth', createAuthRouter({
+    farmerModel: {
+      findOne: async ({ email }) => (savedFarmer && savedFarmer.email === email ? savedFarmer : null),
+      create: async (doc) => {
+        savedFarmer = { _id: demoId, ...doc };
+        return savedFarmer;
+      },
+    },
+    fieldModel: {
+      find: async ({ farmerId: fId }) => savedFields.filter((f) => f.farmerId === fId),
+      create: async (doc) => {
+        const field = { _id: `field-${savedFields.length + 1}`, ...doc };
+        savedFields.push(field);
+        return field;
+      },
+    },
+    cropModel: {
+      find: async ({ farmerId: fId }) => savedCrops.filter((c) => c.farmerId === fId),
+      create: async (doc) => {
+        const crop = { _id: `crop-${savedCrops.length + 1}`, ...doc };
+        savedCrops.push(crop);
+        return crop;
+      },
+    },
+    settingsModel: {
+      findOne: async ({ farmerId: fId }) => (savedSettings && savedSettings.farmerId === fId ? savedSettings : null),
+      create: async (doc) => {
+        savedSettings = { _id: 'settings-1', ...doc };
+        return savedSettings;
+      },
+    },
+  }));
+
+  const demoServer = http.createServer(demoApp);
+  await new Promise((resolve) => demoServer.listen(0, resolve));
+  const demoBaseUrl = `http://127.0.0.1:${demoServer.address().port}`;
+  try {
+    const res = await fetch(`${demoBaseUrl}/api/auth/demo-login`, { method: 'POST' });
+    const data = await res.json();
+    assert.equal(res.status, 200, JSON.stringify(data));
+    assert.equal(data.success, true);
+    assert.equal(data.isDemo, true);
+    assert.equal(data.farmerId, demoId);
+    assert.equal(data.profile?.profileCompleted, true);
+    assert.match(data.token, /^[\w-]+\.[\w-]+\.[\w-]+$/);
+    assert.equal(savedFields.length, 2);
+    assert.equal(savedCrops.length, 3);
+    assert.ok(savedSettings);
+
+    process.env.DISABLE_DEMO_LOGIN = 'true';
+    const disabledRes = await fetch(`${demoBaseUrl}/api/auth/demo-login`, { method: 'POST' });
+    assert.equal(disabledRes.status, 403);
+  } finally {
+    delete process.env.DISABLE_DEMO_LOGIN;
+    await new Promise((resolve, reject) => demoServer.close((err) => (err ? reject(err) : resolve())));
+  }
+});
+
 test('test helpers are inaccessible in a production Node process', async () => {
   // TODO: Fix child process module loading - test helpers check uses process.env.NODE_ENV at module load time
   // which may not be properly set in the spawned child process due to module caching

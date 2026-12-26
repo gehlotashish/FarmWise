@@ -164,6 +164,7 @@ function OTP() {
         farmerId: response.farmerId,
         profile: response.profile,
         hasExistingData: response.hasExistingData,
+        isDemo: false,
       });
 
       if (response.profile?.profileCompleted) {
