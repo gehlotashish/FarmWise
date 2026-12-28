@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { Leaf, Mail, Phone, ArrowRight } from "lucide-react";
+import { Leaf, Mail, Phone, ArrowRight, Store, CloudSun, Stethoscope } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
+import farmwiseHero from "../../assets/farmwise-hero.png";
 import {
   demoLogin,
   getCurrentFarmerId,
@@ -256,24 +257,63 @@ function Login() {
 
   return (
     <div className="login-page">
-      <div className="login-container">
-        <div className="login-brand">
-          <div className="login-logo">
-            <Leaf size={28} />
+      <div className="login-shell">
+        <aside className="login-visual-panel" aria-hidden="true">
+          <img src={farmwiseHero} alt="" className="login-visual-img" />
+          <div className="login-visual-overlay" />
+
+          <div className="login-visual-content">
+            <div className="login-brand">
+              <div className="login-logo">
+                <Leaf size={24} strokeWidth={2.2} />
+              </div>
+              <div>
+                <h1>FarmWise</h1>
+                <p>Smart Farming for Better Harvest</p>
+              </div>
+            </div>
+
+            <div className="login-visual-bottom">
+              <h2 className="login-hero-headline">
+                बेहतर योजना,<br />
+                अधिक उत्पादन,<br />
+                ज्यादा लाभ
+              </h2>
+
+              <div className="login-feature-chips">
+                <span>
+                  <Store size={14} />
+                  मंडी भाव
+                </span>
+                <span>
+                  <CloudSun size={14} />
+                  मौसम अलर्ट
+                </span>
+                <span>
+                  <Stethoscope size={14} />
+                  AI फसल डॉक्टर
+                </span>
+              </div>
+            </div>
           </div>
-          <div>
-            <h1>FarmWise</h1>
-            <p>Smart Farming for Better Harvest</p>
-          </div>
-        </div>
+        </aside>
 
         <form className="login-card" onSubmit={handleContinue} noValidate>
-          <div className="login-step-pill">
-            <span>चरण 1 / 9 • {authMethod === "mobile" ? "मोबाइल सत्यापन" : "ईमेल सत्यापन"}</span>
-            <strong>11%</strong>
+          <div className="login-form-top">
+            <div className="login-step-pill">
+              <span>चरण 1 / 9 • {authMethod === "mobile" ? "मोबाइल सत्यापन" : "ईमेल सत्यापन"}</span>
+              <strong>11%</strong>
+            </div>
+            <div className="login-progress-track">
+              <div className="login-progress-fill" style={{ width: "11%" }} />
+            </div>
           </div>
-          <div className="login-progress-track">
-            <div className="login-progress-fill" style={{ width: "11%" }} />
+
+          <div className="login-heading-row">
+            <div className="login-icon">
+              {authMethod === "mobile" ? <Phone size={22} /> : <Mail size={22} />}
+            </div>
+            <h2>FarmWise में आपका स्वागत है 👋</h2>
           </div>
 
           <div className="auth-method-tabs" role="tablist" aria-label="लॉगिन विकल्प">
@@ -301,14 +341,8 @@ function Login() {
             </button>
           </div>
 
-          <div className="login-icon">
-            {authMethod === "mobile" ? <Phone size={26} /> : <Mail size={26} />}
-          </div>
-
-          <h2>FarmWise में आपका स्वागत है 👋</h2>
-
           {authMethod === "email" ? (
-            <>
+            <div className="login-field">
               <label htmlFor="email">ईमेल एड्रेस</label>
               <div className="email-input">
                 <span>@</span>
@@ -326,9 +360,9 @@ function Login() {
                   autoComplete="email"
                 />
               </div>
-            </>
+            </div>
           ) : (
-            <>
+            <div className="login-field">
               <label htmlFor="mobile">मोबाइल नंबर (+91)</label>
               <div className="email-input">
                 <span>+91</span>
@@ -348,11 +382,11 @@ function Login() {
                   autoComplete="tel-national"
                 />
               </div>
-            </>
+            </div>
           )}
 
           {loading && slowNotice && !error && (
-            <p className="login-note" role="status" style={{ marginTop: "8px", marginBottom: "4px" }}>
+            <p className="login-note" role="status">
               {slowNotice}
             </p>
           )}
@@ -366,6 +400,7 @@ function Login() {
           {canProceedExistingOtp && hasValidCurrentTarget && (
             <button
               type="button"
+              className="login-existing-otp-btn"
               onClick={() =>
                 goToOtpPage(
                   authMethod,
@@ -375,29 +410,19 @@ function Login() {
                   true,
                 )
               }
-              style={{
-                marginTop: "10px",
-                width: "100%",
-                padding: "10px 14px",
-                borderRadius: "10px",
-                border: "1px solid var(--primary-green, #237A45)",
-                background: "var(--light-green, #EAF5EC)",
-                color: "var(--dark-green, #174D32)",
-                fontWeight: 600,
-                fontSize: "14px",
-                cursor: "pointer",
-              }}
             >
               पहले से प्राप्त OTP दर्ज करें →
             </button>
           )}
 
           <button type="submit" className="login-button" disabled={loading || demoLoading || cooldown > 0}>
-            {loading
-              ? "OTP भेजा जा रहा है..."
-              : cooldown > 0
-                ? `${cooldown}s प्रतीक्षा करें`
-                : "OTP से आगे बढ़ें"}
+            <span>
+              {loading
+                ? "OTP भेजा जा रहा है..."
+                : cooldown > 0
+                  ? `${cooldown}s प्रतीक्षा करें`
+                  : "OTP से आगे बढ़ें"}
+            </span>
             <ArrowRight size={18} />
           </button>
 
