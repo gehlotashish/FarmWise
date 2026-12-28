@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Leaf, Mail, Phone, ArrowRight, ShieldCheck, Sparkles } from "lucide-react";
+import { Leaf, Mail, Phone, ArrowRight, Sparkles } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
 import {
   demoLogin,
@@ -306,11 +306,6 @@ function Login() {
           </div>
 
           <h2>FarmWise में आपका स्वागत है 👋</h2>
-          <p className="login-description">
-            {authMethod === "mobile"
-              ? "अपने मोबाइल नंबर (+91) से साइन-इन या रजिस्टर करें। सत्यापन के लिए SMS द्वारा 6 अंकों का OTP भेजा जाएगा।"
-              : "अपने ईमेल एड्रेस से साइन-इन या रजिस्टर करें। सत्यापन के लिए 6 अंकों का OTP भेजा जाएगा।"}
-          </p>
 
           {authMethod === "email" ? (
             <>
@@ -419,17 +414,7 @@ function Login() {
             <Sparkles size={17} />
             <span>{demoLoading ? "Demo डैशबोर्ड खुल रहा है..." : "Live Demo खाता खोलें (बिना OTP)"}</span>
           </button>
-          <p className="login-demo-hint">
-            Recruiters व नए उपयोगकर्ताओं के लिए — पहले से भरे खेत, फसल और मंडी डेटा के साथ तुरंत प्रीव्यू।
-          </p>
-
-          <p className="login-note">
-            <ShieldCheck size={15} />
-            आपकी पहचान और खेत का डेटा पूरी तरह सुरक्षित रहता है।
-          </p>
         </form>
-
-        <p className="login-footer">FarmWise • स्मार्ट कृषि प्रबंधन प्लेटफ़ॉर्म</p>
       </div>
     </div>
   );

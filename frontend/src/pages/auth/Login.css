@@ -89,16 +89,9 @@
 }
 
 .login-card h2 {
-  margin: 0 0 6px;
+  margin: 0 0 18px;
   font-size: 21px;
   color: var(--text-primary, #1F2937);
-}
-
-.login-description {
-  margin: 0 0 18px;
-  font-size: 13.5px;
-  color: var(--text-secondary, #6B7280);
-  line-height: 1.55;
 }
 
 .login-card label {
@@ -246,27 +239,12 @@
   cursor: not-allowed;
 }
 
-.login-demo-hint {
-  margin: 8px 0 0;
-  text-align: center;
-  font-size: 11.5px;
-  line-height: 1.4;
-  color: var(--text-secondary, #475569);
-}
-
 .login-note {
   margin: 14px 0 0;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  font-size: 12.5px;
-  color: var(--text-secondary, #6B7280);
-}
-
-.login-footer {
-  margin: 18px 0 0;
-  text-align: center;
   font-size: 12.5px;
   color: var(--text-secondary, #6B7280);
 }
