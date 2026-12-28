@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Leaf, Mail, Phone, ArrowRight, Sparkles } from "lucide-react";
+import { Leaf, Mail, Phone, ArrowRight } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
 import {
   demoLogin,
@@ -411,7 +411,6 @@ function Login() {
             onClick={handleDemoLogin}
             disabled={loading || demoLoading}
           >
-            <Sparkles size={17} />
             <span>{demoLoading ? "Demo डैशबोर्ड खुल रहा है..." : "Live Demo खाता खोलें (बिना OTP)"}</span>
           </button>
         </form>
