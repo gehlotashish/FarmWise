@@ -12,10 +12,11 @@ import {
   MapPin,
   ChevronRight,
   Home as HomeIcon,
+  RotateCcw,
 } from "lucide-react";
 import { useState, useRef, useEffect, useCallback, useMemo } from "react";
 import "./Header.css";
-import { logout, getUserData } from "../utils/userData";
+import { logout, getUserData, updateUserData } from "../utils/userData";
 import { useLocation, useNavigate } from "react-router-dom";
 import {
   getCurrentFarmerId,
@@ -23,6 +24,7 @@ import {
   getFieldsByFarmerId,
   getCompletedTasks,
   getSettings,
+  resetDemoData,
 } from "../services/api";
 import { getAllTaskConfigs } from "../services/taskConfigService";
 import { getCurrentWeather } from "../services/weatherService";
@@ -106,6 +108,7 @@ function Header({ onMenuClick }) {
   const [notifLoading, setNotifLoading] = useState(false);
   const [notifError, setNotifError] = useState("");
   const [hasUnread, setHasUnread] = useState(false);
+  const [resettingDemo, setResettingDemo] = useState(false);
 
   const notificationRef = useRef(null);
   const profileRef = useRef(null);
@@ -269,6 +272,29 @@ function Header({ onMenuClick }) {
   const handleLogout = () => {
     logout();
     navigate("/login", { replace: true });
+  };
+
+  const handleResetDemo = async () => {
+    if (resettingDemo) return;
+    setResettingDemo(true);
+    try {
+      const response = await resetDemoData();
+      if (response?.profile) {
+        updateUserData({
+          email: response.profile.email || "demo@farmwise.in",
+          farmerId: response.farmerId,
+          profile: response.profile,
+          hasExistingData: true,
+          isDemo: true,
+        });
+      }
+      setShowProfileMenu(false);
+      window.location.reload();
+    } catch {
+      setShowProfileMenu(false);
+    } finally {
+      setResettingDemo(false);
+    }
   };
 
   return (
@@ -446,6 +472,22 @@ function Header({ onMenuClick }) {
                   <span>खाता व भाषा बदलें</span>
                 </div>
               </button>
+              {isDemoAccount && (
+                <button
+                  type="button"
+                  className="dropdown-item"
+                  onClick={handleResetDemo}
+                  disabled={resettingDemo}
+                >
+                  <span className="dropdown-item-icon">
+                    <RotateCcw size={17} />
+                  </span>
+                  <div className="dropdown-item-text">
+                    <strong>{resettingDemo ? "रीसेट हो रहा है..." : "Demo डेटा रीसेट करें"}</strong>
+                    <span>डिफ़ॉल्ट खेत व फसलें वापस लाएँ</span>
+                  </div>
+                </button>
+              )}
               <button
                 type="button"
                 className="dropdown-item danger"

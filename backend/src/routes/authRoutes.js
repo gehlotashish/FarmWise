@@ -14,7 +14,12 @@ import Farmer from '../models/Farmer.js';
 import Field from '../models/Field.js';
 import Crop from '../models/Crop.js';
 import Settings from '../models/Settings.js';
-import { ensureDemoFarmerData } from '../services/demoAccountService.js';
+import CompletedTask from '../models/CompletedTask.js';
+import {
+  DEMO_FARMER_EMAIL,
+  ensureDemoFarmerData,
+  resetDemoFarmerData,
+} from '../services/demoAccountService.js';
 import { otpRequestLimiter, otpVerifyLimiter } from '../middleware/rateLimit.js';
 import { protect } from '../middleware/auth.js';
 import { validateEmail, validateMobile, validateOtp, handleValidationErrors } from '../middleware/validate.js';
@@ -24,6 +29,7 @@ export const createAuthRouter = ({
   fieldModel = Field,
   cropModel = Crop,
   settingsModel = Settings,
+  completedTaskModel = CompletedTask,
   emailSender = sendOtpEmail,
   smsSender = sendOtpSms,
 } = {}) => {
@@ -429,6 +435,34 @@ export const createAuthRouter = ({
         fieldModel,
         cropModel,
         settingsModel,
+      });
+      const payload = await buildVerifyAuthResponse(farmer, {
+        isDemo: true,
+        emailVerified: true,
+      });
+      return res.json(payload);
+    } catch (error) {
+      if (isDatabaseError(error)) return next(error);
+      return next(error);
+    }
+  });
+
+  // Reset demo account strictly back to pristine defaults (demo account only)
+  authRouter.post('/demo-reset', protect, async (req, res, next) => {
+    try {
+      const currentFarmer = await farmerModel.findById(req.user.id);
+      if (!currentFarmer || String(currentFarmer.email || '').toLowerCase() !== DEMO_FARMER_EMAIL) {
+        return res.status(403).json({
+          success: false,
+          message: 'Only the demo account can be reset',
+        });
+      }
+      const farmer = await resetDemoFarmerData({
+        farmerModel,
+        fieldModel,
+        cropModel,
+        settingsModel,
+        completedTaskModel,
       });
       const payload = await buildVerifyAuthResponse(farmer, {
         isDemo: true,

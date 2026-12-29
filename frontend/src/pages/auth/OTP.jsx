@@ -1,6 +1,8 @@
 import { useState, useEffect, useRef } from "react";
-import { ArrowLeft, ArrowRight, Leaf, ShieldCheck, RefreshCw } from "lucide-react";
+import { ArrowLeft, ArrowRight, ShieldCheck, RefreshCw, Store, CloudSun, Stethoscope } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
+import farmwiseHero from "../../assets/farmwise-hero.png";
+import farmwiseLogo from "../../assets/farmwise-logo.svg";
 import { updateUserData } from "../../utils/userData";
 import { verifyOTP, requestOTP, verifyMobileOTP, requestMobileOTP } from "../../services/api";
 import "./OTP.css";
@@ -204,34 +206,68 @@ function OTP() {
 
   return (
     <div className="otp-page">
-      <div className="otp-container">
-        <div className="otp-brand">
-          <div className="otp-logo">
-            <Leaf size={28} />
+      <div className="otp-shell">
+        <aside className="otp-visual-panel" aria-hidden="true">
+          <img src={farmwiseHero} alt="" className="otp-visual-img" />
+          <div className="otp-visual-overlay" />
+
+          <div className="otp-visual-content">
+            <div className="otp-brand">
+              <div className="otp-logo">
+                <img src={farmwiseLogo} alt="FarmWise" className="otp-logo-img" />
+              </div>
+              <div>
+                <h1>FarmWise</h1>
+                <p>Smart Farming for Better Harvest</p>
+              </div>
+            </div>
+
+            <div className="otp-visual-bottom">
+              <h2 className="otp-hero-headline">
+                बेहतर योजना,<br />
+                अधिक उत्पादन,<br />
+                ज्यादा लाभ
+              </h2>
+
+              <div className="otp-feature-chips">
+                <span>
+                  <Store size={14} />
+                  मंडी भाव
+                </span>
+                <span>
+                  <CloudSun size={14} />
+                  मौसम अलर्ट
+                </span>
+                <span>
+                  <Stethoscope size={14} />
+                  AI फसल डॉक्टर
+                </span>
+              </div>
+            </div>
           </div>
-          <div>
-            <h1>FarmWise</h1>
-            <p>Smart Farming for Better Harvest</p>
-          </div>
-        </div>
+        </aside>
 
         <form className="otp-card" onSubmit={handleVerify} noValidate>
-          <div className="otp-step-pill">
-            <span>चरण 1 / 9 • {authMethod === "mobile" ? "मोबाइल OTP सत्यापन" : "ईमेल OTP सत्यापन"}</span>
-            <strong>11%</strong>
-          </div>
-          <div className="otp-progress-track">
-            <div className="otp-progress-fill" style={{ width: "11%" }} />
-          </div>
-
-          <div className="otp-icon">
-            <ShieldCheck size={28} />
+          <div className="otp-form-top">
+            <div className="otp-step-pill">
+              <span>चरण 1 / 9 • {authMethod === "mobile" ? "मोबाइल OTP सत्यापन" : "ईमेल OTP सत्यापन"}</span>
+              <strong>11%</strong>
+            </div>
+            <div className="otp-progress-track">
+              <div className="otp-progress-fill" style={{ width: "11%" }} />
+            </div>
           </div>
 
-          <h2>{authMethod === "mobile" ? "अपना मोबाइल नंबर सत्यापित करें 📱" : "अपना ईमेल सत्यापित करें 🔐"}</h2>
-          <p className="otp-description">
+          <div className="otp-heading-row">
+            <div className="otp-icon">
+              <ShieldCheck size={22} />
+            </div>
+            <h2>{authMethod === "mobile" ? "मोबाइल नंबर सत्यापित करें 📱" : "ईमेल सत्यापित करें 🔐"}</h2>
+          </div>
+
+          <p className="otp-target-line">
             <strong>{target || (authMethod === "mobile" ? "आपका मोबाइल नंबर" : "आपका ईमेल")}</strong>{" "}
-            पर भेजा गया 6 अंकों का सत्यापन OTP दर्ज करें (5 मिनट के लिए मान्य)।
+            पर भेजा गया 6 अंकों का OTP दर्ज करें
           </p>
 
           <label htmlFor="otp">6 अंकों का OTP कोड</label>
@@ -270,7 +306,7 @@ function OTP() {
           )}
 
           <button type="submit" className="verify-button" disabled={isVerifying}>
-            {isVerifying ? "सत्यापित हो रहा है..." : "सत्यापित करें और आगे बढ़ें"}
+            <span>{isVerifying ? "सत्यापित हो रहा है..." : "सत्यापित करें और आगे बढ़ें"}</span>
             <ArrowRight size={18} />
           </button>
 
@@ -307,8 +343,6 @@ function OTP() {
             </button>
           </div>
         </form>
-
-        <p className="otp-footer">🔒 सत्यापन के बाद आपका खाता अपने-आप अगले चरण पर आगे बढ़ेगा।</p>
       </div>
     </div>
   );

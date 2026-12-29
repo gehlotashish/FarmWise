@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="none">
+  <defs>
+    <linearGradient id="bg1" x1="0" y1="0" x2="256" y2="256" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1E523B"/>
+      <stop offset="100%" stop-color="#112E22"/>
+    </linearGradient>
+    <linearGradient id="sun1" x1="128" y1="54" x2="128" y2="112" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FBBF24"/>
+      <stop offset="100%" stop-color="#D97706"/>
+    </linearGradient>
+    <linearGradient id="leafL" x1="60" y1="86" x2="128" y2="162" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#D8F3DC"/>
+    </linearGradient>
+    <linearGradient id="leafR" x1="196" y1="78" x2="128" y2="162" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#6EE7B7"/>
+      <stop offset="100%" stop-color="#22C55E"/>
+    </linearGradient>
+  </defs>
+  <rect width="256" height="256" rx="60" fill="url(#bg1)"/>
+  <circle cx="128" cy="78" r="22" fill="url(#sun1)"/>
+  <!-- Left leaf -->
+  <path d="M124 166C84 162 56 132 58 92C98 92 126 118 128 166H124Z" fill="url(#leafL)"/>
+  <!-- Right leaf -->
+  <path d="M132 166C134 116 164 86 202 86C202 128 176 160 132 166Z" fill="url(#leafR)"/>
+  <!-- Center stem -->
+  <path d="M128 190V116" stroke="#FFFFFF" stroke-width="11" stroke-linecap="round"/>
+  <!-- Minimalist curved field horizon -->
+  <path d="M52 196C82 180 174 180 204 196" stroke="#E8F5EC" stroke-width="11" stroke-linecap="round" opacity="0.92"/>
+  <path d="M78 214C102 204 154 204 178 214" stroke="#4ADE80" stroke-width="8" stroke-linecap="round" opacity="0.8"/>
+</svg>

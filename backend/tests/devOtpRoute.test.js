@@ -133,16 +133,23 @@ test('POST /api/auth/refresh issues a fresh token for an authenticated farmer an
 test('POST /api/auth/demo-login seeds demo farmer data and returns completed JWT session', async () => {
   const { createAuthRouter } = await import('../src/routes/authRoutes.js');
   const demoId = '507f1f77bcf86cd799439022';
+  const realId = '507f1f77bcf86cd799439033';
   let savedFarmer = null;
-  const savedFields = [];
-  const savedCrops = [];
+  let savedFields = [];
+  let savedCrops = [];
   let savedSettings = null;
+  let deletedTasks = 0;
 
   const demoApp = express();
   demoApp.use(express.json());
   demoApp.use('/api/auth', createAuthRouter({
     farmerModel: {
       findOne: async ({ email }) => (savedFarmer && savedFarmer.email === email ? savedFarmer : null),
+      findById: async (id) => {
+        if (id === demoId) return savedFarmer;
+        if (id === realId) return { _id: realId, email: 'real@example.com' };
+        return null;
+      },
       create: async (doc) => {
         savedFarmer = { _id: demoId, ...doc };
         return savedFarmer;
@@ -151,17 +158,23 @@ test('POST /api/auth/demo-login seeds demo farmer data and returns completed JWT
     fieldModel: {
       find: async ({ farmerId: fId }) => savedFields.filter((f) => f.farmerId === fId),
       create: async (doc) => {
-        const field = { _id: `field-${savedFields.length + 1}`, ...doc };
+        const field = { _id: `field-${Date.now()}-${savedFields.length + 1}`, ...doc };
         savedFields.push(field);
         return field;
+      },
+      deleteMany: async ({ farmerId: fId }) => {
+        savedFields = savedFields.filter((f) => f.farmerId !== fId);
       },
     },
     cropModel: {
       find: async ({ farmerId: fId }) => savedCrops.filter((c) => c.farmerId === fId),
       create: async (doc) => {
-        const crop = { _id: `crop-${savedCrops.length + 1}`, ...doc };
+        const crop = { _id: `crop-${Date.now()}-${savedCrops.length + 1}`, ...doc };
         savedCrops.push(crop);
         return crop;
+      },
+      deleteMany: async ({ farmerId: fId }) => {
+        savedCrops = savedCrops.filter((c) => c.farmerId !== fId);
       },
     },
     settingsModel: {
@@ -169,6 +182,14 @@ test('POST /api/auth/demo-login seeds demo farmer data and returns completed JWT
       create: async (doc) => {
         savedSettings = { _id: 'settings-1', ...doc };
         return savedSettings;
+      },
+      deleteMany: async () => {
+        savedSettings = null;
+      },
+    },
+    completedTaskModel: {
+      deleteMany: async () => {
+        deletedTasks += 1;
       },
     },
   }));
@@ -188,6 +209,37 @@ test('POST /api/auth/demo-login seeds demo farmer data and returns completed JWT
     assert.equal(savedFields.length, 2);
     assert.equal(savedCrops.length, 3);
     assert.ok(savedSettings);
+
+    // Self-healing: remove one crop ("प्याज") and re-login; missing crop is restored while existing IDs stay intact
+    const wheatBefore = savedCrops.find((c) => c.crop === 'गेहूँ');
+    savedCrops = savedCrops.filter((c) => c.crop !== 'प्याज');
+    assert.equal(savedCrops.length, 2);
+    const healRes = await fetch(`${demoBaseUrl}/api/auth/demo-login`, { method: 'POST' });
+    assert.equal(healRes.status, 200);
+    assert.equal(savedCrops.length, 3);
+    assert.ok(savedCrops.some((c) => c.crop === 'प्याज'));
+    assert.equal(savedCrops.find((c) => c.crop === 'गेहूँ')._id, wheatBefore._id);
+
+    // Full reset rejects non-demo accounts with 403
+    const { generateToken } = await import('../src/services/authService.js');
+    const realRes = await fetch(`${demoBaseUrl}/api/auth/demo-reset`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${generateToken(realId)}` },
+    });
+    assert.equal(realRes.status, 403);
+
+    // Full reset works for demo account and clears completed tasks
+    savedFarmer.name = 'Tampered Name';
+    const resetRes = await fetch(`${demoBaseUrl}/api/auth/demo-reset`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${data.token}` },
+    });
+    const resetData = await resetRes.json();
+    assert.equal(resetRes.status, 200, JSON.stringify(resetData));
+    assert.equal(resetData.profile?.name, 'राजेश पाटीदार (Demo)');
+    assert.equal(savedFields.length, 2);
+    assert.equal(savedCrops.length, 3);
+    assert.equal(deletedTasks, 1);
 
     process.env.DISABLE_DEMO_LOGIN = 'true';
     const disabledRes = await fetch(`${demoBaseUrl}/api/auth/demo-login`, { method: 'POST' });

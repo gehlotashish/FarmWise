@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { Leaf, Mail, Phone, ArrowRight, Store, CloudSun, Stethoscope } from "lucide-react";
+import { Mail, Phone, ArrowRight, Store, CloudSun, Stethoscope } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
 import farmwiseHero from "../../assets/farmwise-hero.png";
+import farmwiseLogo from "../../assets/farmwise-logo.svg";
 import {
   demoLogin,
   getCurrentFarmerId,
@@ -265,7 +266,7 @@ function Login() {
           <div className="login-visual-content">
             <div className="login-brand">
               <div className="login-logo">
-                <Leaf size={24} strokeWidth={2.2} />
+                <img src={farmwiseLogo} alt="FarmWise" className="login-logo-img" />
               </div>
               <div>
                 <h1>FarmWise</h1>

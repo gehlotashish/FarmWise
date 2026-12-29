@@ -9,11 +9,11 @@ import {
   Stethoscope,
   Landmark,
   Settings,
-  Leaf,
   X,
 } from "lucide-react";
 
 import { NavLink } from "react-router-dom";
+import farmwiseLogo from "../assets/farmwise-logo.svg";
 
 import "./Sidebar.css";
 
@@ -88,7 +88,7 @@ function Sidebar({ isOpen = false, onClose }) {
           {/* Branding */}
           <div className="logo">
             <div className="logo-mark">
-              <Leaf size={26} strokeWidth={2.2} />
+              <img src={farmwiseLogo} alt="FarmWise" className="logo-mark-img" />
             </div>
 
             <div className="logo-text">

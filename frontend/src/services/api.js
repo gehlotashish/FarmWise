@@ -322,6 +322,21 @@ export const demoLogin = async () => {
   return data;
 };
 
+export const resetDemoData = async () => {
+  const data = await request('/api/auth/demo-reset', {
+    method: 'POST',
+    timeoutMs: 35000,
+  });
+  try {
+    if (data?.token) {
+      localStorage.setItem('farmwise_token', data.token);
+    }
+  } catch {
+    // Storage may be unavailable
+  }
+  return data;
+};
+
 const REFRESH_IF_UNDER_MS = 20 * 24 * 60 * 60 * 1000; // Refresh silently when < 20 days remain
 let inflightRefreshPromise = null;
 

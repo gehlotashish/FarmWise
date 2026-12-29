@@ -7,7 +7,6 @@ import {
   Edit3,
   LandPlot,
   Layers,
-  Leaf,
   MapPin,
   Phone,
   Plus,
@@ -18,6 +17,7 @@ import {
   Loader2,
 } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
+import farmwiseLogo from "../../assets/farmwise-logo.svg";
 import {
   createCrop,
   createField,
@@ -752,7 +752,7 @@ function Onboarding() {
         {/* Brand */}
         <header className="ob-brand">
           <div className="ob-logo">
-            <Leaf size={26} />
+            <img src={farmwiseLogo} alt="FarmWise" className="ob-logo-img" />
           </div>
           <div>
             <h1>FarmWise</h1>
